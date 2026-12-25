@@ -4,7 +4,7 @@
 #   setup --remove  takes the first away again; the second goes with `hyprctl reload`
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 config=${XDG_CONFIG_HOME:-$HOME/.config}
-extension=famgloljpeaehejneppdiknjopiappgn # follows from "key" in extension/manifest.json
+extension=famgloljpeaehejneppdiknjopiappgn # follows from "key" in browser/extension/manifest.json
 browsers=(chromium google-chrome google-chrome-beta google-chrome-unstable net.imput.helium BraveSoftware/Brave-Browser microsoft-edge vivaldi)
 
 if [[ $1 == --remove ]]; then

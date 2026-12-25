@@ -33,7 +33,7 @@ omarchy plugin add https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen.g
 **2. Add the browser extension.** Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose this folder (in the file picker, press Ctrl+L and paste it):
 
 ```
-~/.config/omarchy/plugins/io.github.beyonddreadful.smooth-fullscreen/extension
+~/.config/omarchy/plugins/io.github.beyonddreadful.smooth-fullscreen/browser/extension
 ```
 
 **3. Reload your YouTube and Twitch tabs**, then press <kbd>F</kbd>.
@@ -46,6 +46,8 @@ omarchy restart shell
 ```
 
 Then press the reload arrow on the extension's card in `chrome://extensions`, and reload your tabs.
+
+Coming from 1.1.0 or older? The extension has moved to `browser/extension`: remove its card and do step 2 again.
 
 ### Remove
 
