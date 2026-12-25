@@ -22,7 +22,7 @@ If you do something else halfway, that comes first: switch workspace, open a men
 
 ## Install
 
-You need Omarchy with its Quickshell desktop, and a Chromium-based browser: Chromium, Chrome, Helium, Brave, Edge or Vivaldi.
+You need Omarchy with its Quickshell desktop, and a Chromium-based browser: Chromium, Chrome, Helium, Brave, Edge or Vivaldi. It uses `python`, `jq` and `hyprctl`, which Omarchy already has.
 
 **1. Add the plugin.**
 
@@ -76,11 +76,13 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 - Some videos go to fullscreen the plain way: a Twitch channel that is offline, or a video that moved to another screen since it went in. So does everything if you have "reduce motion" on.
 - The picture runs about 0.07 seconds behind while it moves, so the video skips that much once, when it lands.
 - On Twitch, the player's buttons can linger for a moment on the way in.
-- Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium and Chromium. Reports from other hardware and browsers are welcome.
+- Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome. Reports from other hardware and browsers are welcome.
 
 **Privacy.** The extension runs only on those two sites and sends nothing to the internet. It tells your own desktop where the video is on the screen, through a local socket.
 
 **What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. It also tells the running Hyprland to skip its window animation when a browser goes in or out of fullscreen. Your Hyprland files are not touched.
+
+**Made with AI.** Most of the code was written by Claude Code. I directed it and tested it on my own machine.
 
 ## Credits
 
