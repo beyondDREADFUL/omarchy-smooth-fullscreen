@@ -1,0 +1,23 @@
+#!/bin/bash
+# Smooth Fullscreen runs this itself when the shell starts. It needs no root.
+#   setup           lets each installed browser reach host.py, and loads hyprland.lua
+#   setup --remove  takes the first away again; the second goes with `hyprctl reload`
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+extension=famgloljpeaehejneppdiknjopiappgn # follows from "key" in extension/manifest.json
+browsers=(chromium google-chrome google-chrome-beta google-chrome-unstable net.imput.helium BraveSoftware/Brave-Browser microsoft-edge vivaldi)
+
+if [[ $1 == --remove ]]; then
+  for browser in "${browsers[@]}"; do rm -f "$config/$browser/NativeMessagingHosts/smooth_fullscreen.json"; done
+  exit
+fi
+
+host=$(jq -n --arg path "$here/host.py" --arg from "chrome-extension://$extension/" \
+  '{name: "smooth_fullscreen", description: "Tells the desktop when a video goes in or out of fullscreen", path: $path, type: "stdio", allowed_origins: [$from]}') || exit
+for browser in "${browsers[@]}"; do
+  [[ -d $config/$browser ]] || continue
+  file=$config/$browser/NativeMessagingHosts/smooth_fullscreen.json
+  [[ -f $file && $(<"$file") == "$host" ]] && continue
+  mkdir -p "${file%/*}" && printf '%s\n' "$host" >"$file"
+done
+hyprctl eval "dofile([[$here/hyprland.lua]])" >/dev/null
