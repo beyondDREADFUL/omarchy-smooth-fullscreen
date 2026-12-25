@@ -84,8 +84,6 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 
 **What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. It also tells the running Hyprland to skip its window animation when a browser goes in or out of fullscreen. Your Hyprland files are not touched.
 
-**Made with AI.** Most of the code was written by Claude Code. I directed it and tested it on my own machine.
-
 ## Credits
 
 The recordings show [Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ) and [Caminandes 3: Llamigos](https://www.youtube.com/watch?v=SkVqJ1SGeL0) by the Blender Foundation, [CC BY](https://creativecommons.org/licenses/by/3.0/). They are real recordings of a clean Omarchy; only the suggested videos on the page were swapped for other Blender films, and the key presses and captions drawn on top.
