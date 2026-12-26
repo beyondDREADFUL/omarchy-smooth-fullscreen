@@ -43,6 +43,7 @@ omarchy plugin add https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen.g
 ```sh
 omarchy plugin update io.github.beyonddreadful.smooth-fullscreen --yes
 omarchy restart shell
+hyprctl reload
 ```
 
 Then press the reload arrow on the extension's card in `chrome://extensions`, and reload your tabs.
@@ -75,14 +76,14 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 ## Good to know
 
 - It works on youtube.com and twitch.tv only, not on their players inside other websites.
-- Some videos go to fullscreen the plain way: a Twitch channel that is offline, or a video that moved to another screen since it went in. So does everything if you have "reduce motion" on.
+- Some videos go to fullscreen the plain way: a Twitch channel that is offline, a video partly scrolled out of the window, or one that moved to another screen since it went in. So does everything if you have "reduce motion" on.
 - The picture runs about 0.07 seconds behind while it moves, so the video skips that much once, when it lands.
 - On Twitch, the player's buttons can linger for a moment on the way in.
 - Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome. Reports from other hardware and browsers are welcome.
 
-**Privacy.** The extension runs only on those two sites and sends nothing to the internet. It tells your own desktop where the video is on the screen, through a local socket.
+**Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only a browser window that is in front, only after you pressed something in it, and the film goes nowhere but the screen. It tells your own desktop where the video is on the screen, through a local socket.
 
-**What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. It also tells the running Hyprland to skip its window animation when a browser goes in or out of fullscreen. Your Hyprland files are not touched.
+**What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. It also tells the running Hyprland to show the plugin's cover without a fade, and to skip the window animation of the one window being moved, while it moves. Your Hyprland files are not touched.
 
 ## Credits
 

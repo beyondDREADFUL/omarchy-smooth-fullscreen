@@ -175,6 +175,10 @@
     return 0;
   }
   const shape = video => video.videoWidth / video.videoHeight || 0; // 0: not known yet
+  const siteOf = video => video.closest(".html5-video-player") || video.parentElement;
+  const boxOf = video => shape(video) ? picture(video) : sized(siteOf(video)); // not loaded yet: YouTube keeps it outside the player
+  // The desktop films the window: it can't show what is scrolled out of it.
+  const inSight = r => r.x > -2 && r.y > -2 && r.x + r.width < innerWidth + 2 && r.y + r.height < innerHeight + 2;
   // Can it be lifted? Not one that is a popover already, nor inside a web component, where the stylesheet does not reach.
   // And on Twitch not while the channel is off: a banner is shown over an empty video.
   const fits = (player, video) => video && (shape(video) || !video.closest(".persistent-player")) && video !== player && video.getRootNode() === document && !video.hasAttribute("popover") && "showPopover" in video;
@@ -254,10 +258,10 @@
   const plainly = (player, how) => (asked = want) ? request.call(player, how) : exit.call(document);
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
-    if (calm() || !(want ? fits(player, video) : video?.isConnected)) { home = null; return plainly(player, how); }
+    if (calm() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) { home = null; return plainly(player, how); }
     if (want) {
-      const site = video.closest(".html5-video-player") || video.parentElement;
-      home = { player, video, site, at: sized(site), style: [video.style.width, video.style.height], part: partOf(player, video), rect: sized(shape(video) ? video : site), box: shape(video) ? picture(video) : sized(site), // not loaded yet: YouTube keeps it outside the player
+      const site = siteOf(video);
+      home = { player, video, site, at: sized(site), style: [video.style.width, video.style.height], part: partOf(player, video), rect: sized(shape(video) ? video : site), box: boxOf(video),
         inner: [innerWidth, innerHeight], dpr: devicePixelRatio, shape: shape(video), chain: new Set() };
       for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement) home.chain.add(at);
     } else if (home.dpr !== devicePixelRatio || (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01)) { home = null; return plainly(player, how); } // on another screen since, or another video of another shape
