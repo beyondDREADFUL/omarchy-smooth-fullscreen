@@ -328,7 +328,8 @@
   let ownLock = false;
   if (lock) keyboard.lock = function (...keys) { ownLock = true; return lock.apply(this, keys); };
   addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.repeat || !event.isTrusted || ownLock || !full()) return;
+    if (event.key !== "Escape" || event.repeat || !event.isTrusted || ownLock) return;
+    if (!full() && !running) return;
     event.stopImmediatePropagation(); event.preventDefault();
     leave(document).catch(() => {});
   }, true);
