@@ -32,17 +32,26 @@ with Host() as h: # a shell that never ends its line
 print("ok    host.py: small messages only, and it says whose browser it is")
 
 # ---- setup
-config, bin = tmp + "/config", tmp + "/bin"; os.makedirs(bin)
+config, home, bin = tmp + "/config", tmp + "/home", tmp + "/bin"; os.makedirs(bin); os.makedirs(home)
 with open(bin + "/hyprctl", "w") as f: f.write('#!/bin/sh\necho "$@" >> %s/hyprctl.log\n' % tmp)
 os.chmod(bin + "/hyprctl", 0o755)
-def setup(*a): return subprocess.run(["bash", UP + "/setup", *a], capture_output=True, text=True, env={**os.environ, "XDG_CONFIG_HOME": config, "PATH": bin + ":" + os.environ["PATH"]}).stderr
+def setup(*a): return subprocess.run(["bash", UP + "/setup", *a], capture_output=True, text=True, env={**os.environ, "HOME": home, "XDG_CONFIG_HOME": config, "PATH": bin + ":" + os.environ["PATH"]}).stderr
 def file(b): return f"{config}/{b}/NativeMessagingHosts/smooth_fullscreen.json"
+def ff_file(): return home + "/.mozilla/native-messaging-hosts/smooth_fullscreen.json"
 def put(b, text): os.makedirs(os.path.dirname(file(b)), exist_ok=True); open(file(b), "w").write(text)
+def put_ff(text): os.makedirs(os.path.dirname(ff_file()), exist_ok=True); open(ff_file(), "w").write(text)
 def text(p): return open(p).read()
 os.makedirs(config + "/chromium")
 setup(); new = json.loads(text(file("chromium")))
 assert new["path"] == UP + "/host.py" and os.listdir(os.path.dirname(file("chromium"))) == ["smooth_fullscreen.json"] and not os.path.exists(config + "/vivaldi")
-put("chromium", json.dumps({**new, "path": "/old/host.py"})); assert setup() == "" and json.loads(text(file("chromium"))) == new # one of an earlier version
+assert not os.path.exists(ff_file()) # no Zen or Firefox profile yet
+os.makedirs(config + "/zen")
+setup(); zen = json.loads(text(ff_file()))
+gecko = json.load(open(UP + "/browser/extension-firefox/manifest.json"))["browser_specific_settings"]["gecko"]["id"]
+assert zen["name"] == "smooth_fullscreen" and zen["type"] == "stdio" and zen["path"] == UP + "/host.py" and zen["allowed_extensions"] == [gecko]
+assert os.listdir(os.path.dirname(ff_file())) == ["smooth_fullscreen.json"]
+put("chromium", json.dumps({**new, "path": "/old/host.py"})); put_ff(json.dumps({**zen, "path": "/old/host.py"}))
+assert setup() == "" and json.loads(text(file("chromium"))) == new and json.loads(text(ff_file())) == zen # one of an earlier version
 other = json.dumps({**new, "allowed_origins": ["chrome-extension://" + "a" * 32 + "/"]})
 put("net.imput.helium", other); put("vivaldi", "half a fi"); open(tmp + "/kept", "w").write(json.dumps(new) + " ")
 os.makedirs(os.path.dirname(file("google-chrome"))); os.symlink(tmp + "/kept", file("google-chrome"))
@@ -52,8 +61,20 @@ def untouched():
     assert text(file("net.imput.helium")) == other and text(file("vivaldi")) == "half a fi" and text(tmp + "/kept") == json.dumps(new) + " " and os.path.islink(file("google-chrome"))
     assert os.path.islink(file("microsoft-edge")) and not os.path.exists(tmp + "/nowhere") and os.listdir(tmp + "/elsewhere") == []
 said = setup(); assert said.count("left") == 5, said
-untouched(); setup("--remove"); untouched(); assert not os.path.exists(file("chromium"))
+untouched(); assert json.loads(text(ff_file())) == zen
+setup("--remove"); untouched(); assert not os.path.exists(file("chromium")) and not os.path.exists(ff_file())
+other_ff = json.dumps({**zen, "allowed_extensions": ["someone-else@example.com"]})
+put_ff(other_ff); said = setup(); assert "left" in said and text(ff_file()) == other_ff
+setup("--remove"); assert text(ff_file()) == other_ff # not ours: left alone
+put_ff("half a fi"); setup("--remove"); assert text(ff_file()) == "half a fi"
+os.remove(ff_file()); os.symlink(tmp + "/nowhere", ff_file()); assert "left" in setup(); assert not os.path.exists(tmp + "/nowhere")
+os.remove(ff_file()); setup(); assert json.loads(text(ff_file())) == zen; setup("--remove"); assert not os.path.exists(ff_file())
 print("ok    setup: writes and removes only its own files, whole")
+
+# ---- both extension manifests share the same scripts
+for name in ("worker.js", "bridge.js", "fullscreen.js"):
+    assert open(f"{UP}/browser/extension/{name}", "rb").read() == open(f"{UP}/browser/extension-firefox/{name}", "rb").read(), name
+print("ok    extension: Chromium and Zen copies are the same")
 
 subprocess.run(["rm", "-r", tmp])
 sys.exit(subprocess.run(["node", HERE + "/worker.mjs"]).returncode)

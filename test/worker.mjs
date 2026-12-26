@@ -30,6 +30,19 @@ other.onDisconnect.fire(); assert.equal(ops(), "cancel"); // closed midway
 focused[1] = true; await one.say({ op: "enter" }); assert.equal(ops(), "enter");
 console.log("ok    worker.js: one video at a time, from the tab in front");
 
+// ---- worker.js with Firefox/Zen's browser object
+{
+  const sent2 = [], native2 = { onMessage: event(), onDisconnect: event(), postMessage: m => sent2.push(m), disconnect() {} }, onConnect2 = event(), called = [];
+  vm.runInNewContext(code("worker.js"), { console: { log() {} }, Promise, Set, browser: {
+    runtime: { connectNative: () => { called.push("native"); return native2; }, onConnect: onConnect2 },
+    tabs: { get: async id => ({ active: id === 1, windowId: 1 }) }, windows: { get: async () => ({ focused: true }) } } });
+  const p = { sender: { tab: { id: 1 } }, got: [], onMessage: event(), onDisconnect: event(), postMessage: m => p.got.push(m.op) };
+  onConnect2.fire(p); p.onMessage.fire({ op: "enter" }); await rest();
+  assert.equal(sent2.map(m => m.op).join(), "enter"); assert.equal(called.length, 1); assert.equal(p.got.length, 0);
+  native2.onMessage.fire({ op: "covered" }); assert.equal(p.got.join(), "covered");
+  console.log("ok    worker.js: uses browser.* in Firefox/Zen");
+}
+
 // ---- bridge.js
 const heard = {}, told = [], posted = [], user = { isActive: true }, port = { postMessage: m => posted.push(JSON.parse(JSON.stringify(m))), onMessage: event(), onDisconnect: event() };
 let focus = true;
@@ -43,3 +56,14 @@ for (const bad of ["no json", "null", "7", { op: "hello" }, { op: "anything" }, 
 user.isActive = false; assert.deepEqual(ask({ op: "enter", box }), [[], "no"]); user.isActive = true; focus = false; assert.deepEqual(ask({ op: "enter", box }), [[], "no"]);
 assert.equal(heard["window message"], undefined); // nothing from the frames in a page
 console.log("ok    bridge.js: only what is known, checked, after a press");
+
+// ---- bridge.js with Firefox/Zen's browser object
+{
+  const fheard = {}, ftold = [], fposted = [], fport = { postMessage: m => fposted.push(JSON.parse(JSON.stringify(m))), onMessage: event(), onDisconnect: event() };
+  const fworld = { console, innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1, navigator: { userActivation: { isActive: true } }, browser: { runtime: { connect: () => fport } }, addEventListener: (n, f) => fheard["window " + n] = f,
+    CustomEvent: class { constructor(type, how) { this.detail = how.detail; } }, document: { hasFocus: () => true, addEventListener: (n, f) => fheard[n] = f, dispatchEvent: e => ftold.push(JSON.parse(e.detail).op) } };
+  fworld.window = fworld.top = fworld; vm.runInNewContext(code("bridge.js"), fworld);
+  fheard["smooth-fullscreen-page"]({ detail: JSON.stringify({ op: "enter", box }) });
+  assert.deepEqual(fposted, [{ op: "enter", box, radius: 0, inner: [1000, 600], dpr: 1 }]); assert.equal(ftold.length, 0);
+  console.log("ok    bridge.js: uses browser.* in Firefox/Zen");
+}

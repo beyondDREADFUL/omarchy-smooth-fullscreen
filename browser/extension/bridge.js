@@ -2,13 +2,14 @@
 // needs goes on, checked, and a video goes in only for someone who has just pressed something.
 (() => {
   if (window !== top) return;
+  const api = globalThis.browser ?? globalThis.chrome;
   const ASK = "smooth-fullscreen-page", TOLD = "smooth-fullscreen-desk";
   const OPS = ["enter", "leave", "away", "cancel", "track", "ready", "clean"];
   let port = null;
   const told = message => document.dispatchEvent(new CustomEvent(TOLD, { detail: JSON.stringify(message) }));
   function connect() {
     if (port) return port;
-    port = chrome.runtime.connect();
+    port = api.runtime.connect();
     port.onMessage.addListener(told);
     port.onDisconnect.addListener(() => { port = null; told({ op: "no" }); });
     return port;

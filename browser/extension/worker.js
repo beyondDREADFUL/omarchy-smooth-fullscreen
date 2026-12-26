@@ -1,13 +1,14 @@
 // Between the pages and the desktop's plugin. One video moves at a time, and only the page it
 // is in is heard and answered: the one that asked, while its tab is the one in front.
+const api = globalThis.browser ?? globalThis.chrome;
 let native = null, mover = null, moving = false;
 const pages = new Set();
 const answer = (page, message) => { if (pages.has(page)) page.postMessage(message); };
 function desk() {
   if (native) return native;
-  native = chrome.runtime.connectNative("smooth_fullscreen");
+  native = api.runtime.connectNative("smooth_fullscreen");
   native.onMessage.addListener(message => { if (message.op === "no" || message.op === "done") moving = false; answer(mover, message); });
-  native.onDisconnect.addListener(() => { console.log(chrome.runtime.lastError?.message); native = null; moving = false; answer(mover, { op: "no" }); });
+  native.onDisconnect.addListener(() => { console.log(api.runtime.lastError?.message); native = null; moving = false; answer(mover, { op: "no" }); });
   return native;
 }
 // The last video is gone: so is the desktop's part, until there is one again.
@@ -15,8 +16,8 @@ function leave() { native?.disconnect(); native = null; }
 
 async function inFront(page) {
   try {
-    const tab = await chrome.tabs.get(page.sender.tab.id);
-    return tab.active && (await chrome.windows.get(tab.windowId)).focused;
+    const tab = await api.tabs.get(page.sender.tab.id);
+    return tab.active && (await api.windows.get(tab.windowId)).focused;
   } catch { return false; } // closed meanwhile
 }
 async function hear(page, message) {
@@ -31,7 +32,7 @@ async function hear(page, message) {
 }
 // One after the other: looking whether a tab is in front takes a moment, and nothing may overtake it.
 let last = Promise.resolve();
-chrome.runtime.onConnect.addListener(page => {
+api.runtime.onConnect.addListener(page => {
   pages.add(page);
   page.onMessage.addListener(message => { last = last.then(() => hear(page, message)).catch(error => console.log(error.message)); });
   page.onDisconnect.addListener(() => {

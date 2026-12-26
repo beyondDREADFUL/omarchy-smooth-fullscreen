@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Smooth fullscreen",
+  "version": "1.2.1",
+  "description": "Videos on YouTube and Twitch grow to fullscreen and back in one movement, drawn by the desktop.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "smooth-fullscreen@beyonddreadful.github.io",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "scripts": [
+      "worker.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.twitch.tv/*"
+      ],
+      "js": [
+        "fullscreen.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.twitch.tv/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

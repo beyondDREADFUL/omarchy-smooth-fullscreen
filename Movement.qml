@@ -17,7 +17,7 @@ Item {
     readonly property int time: 300
     readonly property real depth: 0.035
     property var client: null
-    readonly property var browsers: /^(helium|chrom|google-chrome|brave|microsoft-edge|vivaldi)/i
+    readonly property var browsers: /^(helium|chrom|google-chrome|brave|microsoft-edge|vivaldi|zen)/i
     readonly property bool debug: Quickshell.env("SMOOTH_FULLSCREEN_LOG") === "1"
     property bool busy: false
     property bool mapped: false  // a moment longer: the effects must let go of the window before it is taken down, or the shell crashes

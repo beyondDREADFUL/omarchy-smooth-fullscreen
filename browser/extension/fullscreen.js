@@ -255,7 +255,10 @@
     want = inside;
     return running = work(player, how).finally(() => { running = null; open = unaware = ending = false; asked = null; });
   }
-  const plainly = (player, how) => (asked = want) ? request.call(player, how) : exit.call(document);
+  // Firefox/Zen locks Escape through requestFullscreen's option (it has no navigator.keyboard.lock).
+  // Chrome and others ignore a member they do not know.
+  const settle = how => ({ ...(how && typeof how === "object" ? how : {}), keyboardLock: "browser" });
+  const plainly = (player, how) => (asked = want) ? request.call(player, settle(how)) : exit.call(document);
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
     if (calm() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) { home = null; return plainly(player, how); }
@@ -312,20 +315,20 @@
   }
 
   const define = (on, names, value) => { for (const name of names) if (name in on) Object.defineProperty(on, name, { value, configurable: true, writable: true, enumerable: true }); };
-  function enter(player, how) { return !running && full() ? request.call(player, how) : go(true, running ? home?.player || player : player, how); }
+  function enter(player, how) { return !running && full() ? request.call(player, settle(how)) : go(true, running ? home?.player || player : player, how); }
   function leave(doc) { return doc === document && (running || (home && full())) ? go(false, home?.player) : exit.call(doc); }
   define(Element.prototype, ["requestFullscreen"], function requestFullscreen(options) { return enter(this, options); });
   define(Element.prototype, ["webkitRequestFullscreen", "webkitRequestFullScreen"], function webkitRequestFullscreen() { enter(this).catch(() => {}); });
   define(Document.prototype, ["exitFullscreen"], function exitFullscreen() { return leave(this); });
   define(Document.prototype, ["webkitExitFullscreen", "webkitCancelFullScreen"], function webkitExitFullscreen() { leave(this).catch(() => {}); });
 
-  // Escape comes to the page (see bridge.js), or the browser would be out before the
-  // desktop knows. A website that asked for the key itself, such as a game, keeps it.
+  // Escape comes to the page (see bridge.js and `settle` above), or the browser would be out
+  // before the desktop knows. A website that asked for the key itself, such as a game, keeps it.
   const keyboard = window.Keyboard?.prototype, lock = keyboard?.lock;
   let ownLock = false;
   if (lock) keyboard.lock = function (...keys) { ownLock = true; return lock.apply(this, keys); };
   addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !event.isTrusted || ownLock || !full()) return;
+    if (event.key !== "Escape" || event.repeat || !event.isTrusted || ownLock || !full()) return;
     event.stopImmediatePropagation(); event.preventDefault();
     leave(document).catch(() => {});
   }, true);
