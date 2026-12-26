@@ -81,9 +81,11 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 - On Twitch, the player's buttons can linger for a moment on the way in.
 - Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome. Reports from other hardware and browsers are welcome.
 
-**Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only a browser window that is in front, only after you pressed something in it, and the film goes nowhere but the screen. It tells your own desktop where the video is on the screen, through a local socket.
+**Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only the window of the browser that asked, only while that window and that tab are in front, only after you pressed something in it, and the film goes nowhere but the screen. It tells your own desktop where the video is on the screen, through a local socket.
 
-**What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. It also tells the running Hyprland to show the plugin's cover without a fade, and to skip the window animation of the one window being moved, while it moves. Your Hyprland files are not touched.
+**What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json`, so the extension can reach the desktop. A link, or a file of that name that belongs to something else, is left alone. It also tells the running Hyprland to show the plugin's cover without a fade, and to skip the window animation of the one window being moved, while it moves. Your Hyprland files are not touched.
+
+**Tests.** `python3 -I test/test.py` checks the message limits, `setup` and which page is heard. It needs `node`, and touches nothing outside a temporary folder.
 
 ## Credits
 

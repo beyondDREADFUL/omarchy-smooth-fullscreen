@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.beyonddreadful.smooth-fullscreen",
   "name": "Smooth Fullscreen",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "beyondDREADFUL",
   "description": "YouTube and Twitch videos grow to fullscreen and back in one movement, and keep playing all the way.",
   "license": "MIT",
