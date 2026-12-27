@@ -20,13 +20,13 @@
   const request = Element.prototype.requestFullscreen;
   const exit = Document.prototype.exitFullscreen;
   const measure = Element.prototype.getBoundingClientRect;
-  const sized = (node) => measure.call(node);
-  const raf = window.requestAnimationFrame.bind(window);
+  const rectOf = (node) => measure.call(node);
+  const nextFrame = window.requestAnimationFrame.bind(window);
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   // The next one, or a moment later if the browser draws none of a page that is covered.
   const frame = () =>
     new Promise((done) => {
-      raf(done);
+      nextFrame(done);
       setTimeout(done, 100);
     });
   const frames = async (n) => {
@@ -34,13 +34,13 @@
   };
   const tell = (message) => document.dispatchEvent(new CustomEvent(ASK, { detail: JSON.stringify(message) }));
   const note = (what) => window.__log?.push([Date.now(), what]); // only a test has it
-  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const waits = new Map(); // what the desktop is to say next
   let pixels = null; // the screen's size, from the desktop
-  let desk = false; // the desktop is with us
+  let desktop = false; // the desktop is with us
   let astray = false; // the window came back in another place: no use in waiting
-  const hear = (op, ms) =>
+  const answer = (op, ms) =>
     new Promise((done) => {
       waits.set(op, done);
       setTimeout(done, ms, false);
@@ -49,7 +49,7 @@
     const { op, px } = JSON.parse(event.detail);
     if (px) pixels = px;
     if (op === "no") {
-      desk = false;
+      desktop = false;
       for (const done of waits.values()) done(false);
     } else if (op === "moved") astray = true;
     else waits.get(op)?.(true);
@@ -62,8 +62,8 @@
   const full = () => element.call(document);
   let holding = false;
   let believed; // the fullscreen element it still believes in meanwhile
-  const late = new Map(); // what it is told afterwards
-  const missed = new Map(); // and what it has to measure again
+  const toTell = new Map(); // what it is told afterwards
+  const toMeasure = new Map(); // and what it has to measure again
   for (const name of [
     "fullscreenElement",
     "webkitFullscreenElement",
@@ -90,7 +90,7 @@
   const keepBack = (key, target, make) => (event) => {
     if (!holding || !event.isTrusted) return;
     event.stopImmediatePropagation();
-    late.set(key, () => target.dispatchEvent(make(event)));
+    toTell.set(key, () => target.dispatchEvent(make(event)));
   };
   addEventListener(
     "resize",
@@ -109,18 +109,17 @@
       (event) => {
         if (event.isTrusted && type === "fullscreenchange") {
           note("FS" + !!full());
-          if (up) raise(); // what goes to fullscreen comes above it
-          if (running && asked !== null && !!full() !== asked) {
+          if (lifted) raise(); // what goes to fullscreen comes above it
+          if (running && askedFor !== null && !!full() !== askedFor) {
             // not our doing: a new window took its place
-            want = asked = !!full();
+            want = askedFor = !!full();
             tell({ op: "cancel" });
-          }
-          else if (!full() && !running) home = null; // out by the browser itself
+          } else if (!full() && !running) home = null; // out by the browser itself
         }
         if (!holding || !event.isTrusted) return;
         event.stopImmediatePropagation();
         const at = event.target;
-        late.set(type, () => at.dispatchEvent(new Event(type, { bubbles: true, composed: true })));
+        toTell.set(type, () => at.dispatchEvent(new Event(type, { bubbles: true, composed: true })));
       },
       true,
     );
@@ -130,8 +129,8 @@
     constructor(call) {
       super((entries, me) => {
         if (!holding) return call.call(me, entries, me);
-        if (!missed.has(me)) missed.set(me, new Set());
-        for (const one of entries) missed.get(me).add(one.target);
+        if (!toMeasure.has(me)) toMeasure.set(me, new Set());
+        for (const one of entries) toMeasure.get(me).add(one.target);
       });
     }
     observe(node, how) {
@@ -139,11 +138,11 @@
       return super.observe(node, how);
     }
     unobserve(node) {
-      missed.get(this)?.delete(node);
+      toMeasure.get(this)?.delete(node);
       return super.unobserve(node);
     }
     disconnect() {
-      missed.delete(this);
+      toMeasure.delete(this);
       return super.disconnect();
     }
     static again(me, node) {
@@ -166,7 +165,7 @@
       mine.set(call, function (event) {
         const pass = (one) => (typeof call === "function" ? call.call(list, one) : call.handleEvent(one));
         if (!holding || !event.isTrusted) return pass(event);
-        late.set(mine.get(call), () => {
+        toTell.set(mine.get(call), () => {
           if (mine.has(call))
             pass(new MediaQueryListEvent("change", { matches: list.matches, media: list.media }));
         });
@@ -198,13 +197,13 @@
     holding = false;
     believed = undefined;
     const all = [
-      ...late.values(),
-      ...[...missed].map(([me, nodes]) => () => {
+      ...toTell.values(),
+      ...[...toMeasure].map(([me, nodes]) => () => {
         for (const node of nodes) again(me, node);
       }),
     ];
-    late.clear();
-    missed.clear();
+    toTell.clear();
+    toMeasure.clear();
     for (const one of all) {
       try {
         one();
@@ -217,17 +216,17 @@
   }
 
   // ---- The video, above its page.
-  const sheet = new CSSStyleSheet();
+  const liftSheet = new CSSStyleSheet();
   const mark = document.createElement("div");
   mark.setAttribute("popover", "manual");
-  let up = null; // the video, while it is lifted
+  let lifted = null; // the video, while it is lifted
   function lift(video, to, marked) {
     const r = home.rect;
     const b = home.box;
     const W = wide();
     const H = high();
     const k = Math.min(W / b.width, H / b.height);
-    sheet.replaceSync(`
+    liftSheet.replaceSync(`
       [data-sf-up] { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important;
         margin: 0 !important; border: 0 !important; padding: 0 !important; max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important;
         transform: none !important; translate: none !important; scale: none !important; object-fit: contain !important; display: block !important; opacity: 1 !important; visibility: visible !important;
@@ -238,21 +237,21 @@
         :root, body { scrollbar-width: none !important }
         [data-sf-up=full] { left: 0 !important; top: 0 !important; width: ${W}px !important; height: ${H}px !important }
         [data-sf-mark=full] { left: ${(W - b.width * k) / 2}px !important; top: ${(H - b.height * k) / 2}px !important } }`);
-    if (!document.adoptedStyleSheets.includes(sheet))
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    up = video;
+    if (!document.adoptedStyleSheets.includes(liftSheet))
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, liftSheet];
+    lifted = video;
     video.setAttribute("popover", "manual");
     if (marked) document.body.append(mark);
-    aim(to);
+    moveTo(to);
   }
-  function aim(to, marked) {
+  function moveTo(to, marked) {
     if (marked && !mark.isConnected) document.body.append(mark);
-    up.setAttribute("data-sf-up", to);
+    lifted.setAttribute("data-sf-up", to);
     mark.setAttribute("data-sf-mark", to);
     raise();
   }
   function raise() {
-    for (const one of [up, mark])
+    for (const one of [lifted, mark])
       if (one.isConnected)
         try {
           if (one.matches(":popover-open")) one.hidePopover();
@@ -262,9 +261,9 @@
         }
   }
   function drop() {
-    if (!up) return;
-    const video = up;
-    up = null;
+    if (!lifted) return;
+    const video = lifted;
+    lifted = null;
     // The marker stays until the cover goes: by it the desktop knows which picture is next.
     try {
       video.hidePopover();
@@ -278,31 +277,31 @@
       mark.hidePopover();
     } catch {}
     mark.remove();
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== sheet);
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== liftSheet);
   }
 
   // Twitch makes its player as large as the window at the press, before there is a fullscreen
   // and before the desktop has covered it. It stays where it is until the video is lifted.
-  const pin = new CSSStyleSheet();
-  function still(video) {
+  const pinSheet = new CSSStyleSheet();
+  function pinTwitch(video) {
     const box = video.closest(".persistent-player");
     if (!box) return;
-    const r = sized(box);
+    const r = rectOf(box);
     const z = getComputedStyle(box).zIndex;
-    pin.replaceSync(
+    pinSheet.replaceSync(
       `.persistent-player { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important; max-height: none !important; z-index: ${z} !important; transform: none !important; transition: none !important }`,
     );
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, pin];
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, pinSheet];
   }
-  const loose = () => {
-    if (document.adoptedStyleSheets.includes(pin))
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== pin);
+  const unpinTwitch = () => {
+    if (document.adoptedStyleSheets.includes(pinSheet))
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== pinSheet);
   };
 
   // ---- Where things are.
   // The picture itself, without the bars beside it.
   function picture(video) {
-    const r = sized(video);
+    const r = rectOf(video);
     const shape = video.videoWidth / video.videoHeight || r.width / r.height;
     const width = Math.min(r.width, r.height * shape);
     const height = width / shape;
@@ -312,7 +311,7 @@
     let best = null;
     let most = 100 * 100;
     for (const one of root instanceof HTMLVideoElement ? [root] : root.querySelectorAll("video")) {
-      const r = sized(one);
+      const r = rectOf(one);
       const size = r.width * r.height;
       if (size > most) {
         most = size;
@@ -323,10 +322,10 @@
   }
   // The part of the page that is the player: a website may take the whole page into fullscreen.
   function partOf(player, video) {
-    const most = sized(video).height * 1.15;
+    const most = rectOf(video).height * 1.15;
     let part = video;
     for (let at = video; at; at = at.parentElement) {
-      if (sized(at).height > most) break;
+      if (rectOf(at).height > most) break;
       part = at;
       if (at === player) break;
     }
@@ -342,7 +341,7 @@
   }
   const shape = (video) => video.videoWidth / video.videoHeight || 0; // 0: not known yet
   const siteOf = (video) => video.closest(".html5-video-player") || video.parentElement;
-  const boxOf = (video) => (shape(video) ? picture(video) : sized(siteOf(video))); // not loaded yet: YouTube keeps it outside the player
+  const boxOf = (video) => (shape(video) ? picture(video) : rectOf(siteOf(video))); // not loaded yet: YouTube keeps it outside the player
   // The desktop films the window: it can't show what is scrolled out of it.
   const inSight = (r) =>
     r.x > -2 && r.y > -2 && r.x + r.width < innerWidth + 2 && r.y + r.height < innerHeight + 2;
@@ -430,7 +429,7 @@
     while (performance.now() < stop && want === inside && !astray) {
       await frame();
       atOnce();
-      const r = sized(home.site);
+      const r = rectOf(home.site);
       const s = video.style;
       const now = [r.x, r.y, r.width, r.height, s.width, s.height, s.left, s.top].join();
       same = now === last ? same + 1 : 0;
@@ -454,16 +453,16 @@
   let running = null;
   let want = false;
   let pressed = 0;
-  let open = false; // a turn midway is still possible
+  let turnable = false; // a turn midway is still possible
   let ending = false;
-  let next = null; // it is only being cleared away; what was asked for since
+  let afterwards = null; // it is only being cleared away; what was asked for since
   let unaware = false; // the website has not heard yet
-  let asked = null; // what the browser was last asked for
+  let askedFor = null; // what the browser was last asked for
   // The keyboard went elsewhere: to a menu, or to another window. The desktop knows which.
   addEventListener(
     "blur",
     (event) => {
-      if (event.target === window && running && desk) {
+      if (event.target === window && running && desktop) {
         note("blur");
         tell({ op: "away" });
       }
@@ -471,7 +470,7 @@
     true,
   );
   const gone = () => {
-    if (running && desk) {
+    if (running && desktop) {
       note("hidden");
       tell({ op: "cancel" });
     }
@@ -484,10 +483,10 @@
     },
     true,
   );
-  let by = null; // the key that began it
+  let firstKey = null; // the key that began it
   function turn(inside) {
     want = inside;
-    if (open && desk) tell({ op: inside ? "enter" : "leave", turn: true });
+    if (turnable && desktop) tell({ op: inside ? "enter" : "leave", turn: true });
   }
   const keyNow = () =>
     window.event?.type === "keydown" && window.event.key !== "Escape" ? window.event.code : null;
@@ -498,10 +497,10 @@
     if (running && ending) {
       // too late to turn: straight after
       if (want === inside) return running;
-      return (next ||= running
+      return (afterwards ||= running
         .catch(() => {})
         .then(() => {
-          next = null;
+          afterwards = null;
           return !!full() === inside ? undefined : go(inside, player, how, code);
         }));
     }
@@ -512,11 +511,11 @@
       return running;
     }
     want = inside;
-    by = code;
+    firstKey = code;
     return (running = work(player, how).finally(() => {
       running = null;
-      open = unaware = ending = false;
-      asked = null;
+      turnable = unaware = ending = false;
+      askedFor = null;
     }));
   }
   // Firefox and Zen have no navigator.keyboard.lock: there Escape comes to the page by an option of
@@ -526,10 +525,11 @@
     ownLock = (how?.keyboardLock ?? "none") !== "none";
     return ownLock ? how : { ...how, keyboardLock: "browser" };
   };
-  const plainly = (player, how) => ((asked = want) ? request.call(player, settle(how)) : exit.call(document));
+  const plainly = (player, how) =>
+    (askedFor = want) ? request.call(player, settle(how)) : exit.call(document);
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
-    if (calm() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) {
+    if (lessMotion() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) {
       home = null;
       return plainly(player, how);
     }
@@ -539,10 +539,10 @@
         player,
         video,
         site,
-        at: sized(site),
+        at: rectOf(site),
         style: [video.style.width, video.style.height],
         part: partOf(player, video),
-        rect: sized(shape(video) ? video : site),
+        rect: rectOf(shape(video) ? video : site),
         box: boxOf(video),
         inner: [innerWidth, innerHeight],
         dpr: devicePixelRatio,
@@ -561,32 +561,32 @@
     }
     const began = performance.now();
     note("ask");
-    desk = unaware = true;
+    desktop = unaware = true;
     astray = false;
     const first = want;
     const round = corner(video);
-    const early = want && (video.closest(".persistent-player") || hidden(video));
-    tell({ op: want ? "enter" : "leave", box: home.box, radius: round, hold: !!early });
+    const liftFirst = want && (video.closest(".persistent-player") || hidden(video));
+    tell({ op: want ? "enter" : "leave", box: home.box, radius: round, hold: !!liftFirst });
     veil(video);
-    if (want) still(video);
+    if (want) pinTwitch(video);
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
     // The desktop covers the page at once, and holds the movement until this is drawn.
     let drawn = null;
-    if (early) {
+    if (liftFirst) {
       lift(video, "full", false);
       drawn = frames(2)
         .then(() => sleep(LAG))
         .then(() => {
-          if (desk) tell({ op: "move" });
+          if (desktop) tell({ op: "move" });
         });
     }
-    if (!(await hear("covered", 1500))) {
+    if (!(await answer("covered", 1500))) {
       // the desktop itself gives up sooner
       drop();
       wipe();
       unveil();
-      loose();
-      if (desk) tell({ op: "cancel" });
+      unpinTwitch();
+      if (desktop) tell({ op: "cancel" });
       unaware = false;
       if (!want) home = null;
       return plainly(player, how);
@@ -595,11 +595,11 @@
     try {
       await drawn;
       if (want !== first) tell({ op: want ? "enter" : "leave", turn: true });
-      open = true;
+      turnable = true;
       await sleep(Math.max(0, FADE - (performance.now() - began)));
-      if (up) aim(want ? "full" : "home", true);
+      if (lifted) moveTo(want ? "full" : "home", true);
       else lift(video, want ? "full" : "home", true);
-      loose();
+      unpinTwitch();
       note("lifted");
       await frames(2);
       await sleep(LAG);
@@ -609,8 +609,8 @@
       for (;;) {
         while (!!full() !== want) {
           const to = want;
-          if (up.getAttribute("data-sf-up") !== (to ? "full" : "home")) {
-            aim(to ? "full" : "home");
+          if (lifted.getAttribute("data-sf-up") !== (to ? "full" : "home")) {
+            moveTo(to ? "full" : "home");
             await frames(2);
             await sleep(LAG);
             if (want !== to) continue;
@@ -621,7 +621,7 @@
           } catch (error) {
             refused = error;
             want = !!full();
-            if (desk) tell({ op: want ? "enter" : "leave", turn: true });
+            if (desktop) tell({ op: want ? "enter" : "leave", turn: true });
             break;
           }
           await arrived(to);
@@ -636,26 +636,26 @@
         hold();
         unaware = true;
       }
-      open = false;
+      turnable = false;
       ending = true;
-      if (desk && !astray) {
-        const locked = hear("locked", 1500);
+      if (desktop && !astray) {
+        const locked = answer("locked", 1500);
         tell({ op: "ready" });
         await locked;
       }
     } finally {
       // whatever has happened, the page is its own again
-      open = false;
+      turnable = false;
       ending = true;
       await letGo();
       atOnce();
       drop();
-      loose();
+      unpinTwitch();
       await frames(2);
       wipe();
       await frames(1);
       unveil();
-      if (desk) tell({ op: "clean" });
+      if (desktop) tell({ op: "clean" });
       if (!full()) home = null;
       note("end");
     }
@@ -715,7 +715,7 @@
         unaware &&
         !ending &&
         event.isTrusted &&
-        event.code === by &&
+        event.code === firstKey &&
         !event.ctrlKey &&
         !event.altKey &&
         !event.metaKey
