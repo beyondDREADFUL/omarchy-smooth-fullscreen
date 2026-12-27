@@ -3,11 +3,12 @@
 #   test/desktop/run.sh <chromium|firefox|zen> <the browser's program> [folder for the films]
 #   PACKAGE=/full/path/to.zip   that extension, not one packed now (Firefox and Zen)
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
+#   SCALE=1.333333   the scale of its screen
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,9p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,10p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export KIND=$1 BROWSER=$(readlink -f "$2") PLUGIN=${here%/test/desktop} OUT=$(realpath -m "${3:-/tmp/smooth-fullscreen-films}")
 mkdir -p "$OUT"
@@ -27,7 +28,7 @@ mkdir -p "$OUT/bin"
 for command in systemctl dbus-update-activation-environment; do ln -sfn /usr/bin/true "$OUT/bin/$command"; done
 cat >"$OUT/desktop.sh" <<END
 #!/bin/bash
-export PATH=$OUT/bin:\$PATH HOME=$OUT/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
+export PATH=$OUT/bin:\$PATH HOME=$OUT/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY SCALE=${SCALE:-1} HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
 unset HYPRLAND_INSTANCE_SIGNATURE DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
 echo \$\$ >$run/pid
 exec Hyprland --config $here/hyprland.lua >$OUT/hyprland.log 2>&1

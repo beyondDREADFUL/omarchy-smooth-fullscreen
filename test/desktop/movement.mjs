@@ -3,7 +3,7 @@ import { start, video, key, sleep, sh, rec, focus } from "./browser.mjs"; const 
 const b = await start(kind); await video(b, process.env.URL); console.log(kind, sh("hyprctl clients -j | jq -c '.[]|[.class,.pid,.at,.size]'"));
 console.log("page", await b.ev("[innerWidth,innerHeight,window.mozInnerScreenX,window.mozInnerScreenY,document.hasFocus(),navigator.userActivation?.isActive].join()"));
 const twitch = /twitch/.test(process.env.URL ?? ""), sel = twitch ? '[data-a-target=player-fullscreen-button]' : '.ytp-fullscreen-button';
-const button = async () => { const r = JSON.parse(await b.ev(`(r=>JSON.stringify([r.x+r.width/2,r.y+r.height/2]))(document.querySelector('${sel}').getBoundingClientRect())`)); await b.click(...r); };
+const button = async () => { const r = JSON.parse(await b.ev(`(r=>JSON.stringify([r.x+r.width/2,r.y+r.height/2]))(document.querySelector('${sel}').getBoundingClientRect())`)); const over = await b.ev(`(e=>e?.closest('${sel}')?'':e?e.tagName+' '+(e.className?.baseVal??e.className)+' '+(e.textContent??'').slice(0,60):'nothing')(document.elementFromPoint(${r}))`); if (over) console.log("Error: over the button lies", over); await b.click(...r); };
 const wake = async () => { await b.move(300, 200); await sleep(100); await b.move(320, 220); await sleep(300); };
 const f = () => key("f"), esc = () => key("esc");
 const state = async () => ({ full: await b.ev("!!document.fullscreenElement"), hypr: sh(`hyprctl activewindow -j | jq -r .fullscreen`), said: await b.ev("__m.splice(0).join()"), left: await b.ev("document.querySelectorAll('[data-sf-up],[data-sf-mark]').length"), t: await b.ev("document.querySelector('video').currentTime.toFixed(1)") });

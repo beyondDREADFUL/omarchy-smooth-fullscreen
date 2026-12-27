@@ -748,11 +748,11 @@
   addEventListener(
     "keydown",
     (event) => {
-      // The same key again, before the website knows of the switch: it may well ignore it now, so it is not asked.
+      // The same key again, before it is over: the website may well ignore it, not knowing of the
+      // switch yet or having only just heard, so it is not asked.
       if (
         running &&
-        unaware &&
-        !ending &&
+        home &&
         event.isTrusted &&
         event.code === firstKey &&
         !event.ctrlKey &&
@@ -761,7 +761,9 @@
       ) {
         event.stopImmediatePropagation();
         event.preventDefault();
-        if (!event.repeat) turn(!want);
+        if (event.repeat) return;
+        if (ending) go(!want, home.player, undefined, event.code).catch(() => {});
+        else turn(!want);
         return;
       }
       if (event.key !== "Escape" || !event.isTrusted || ownLock || !(full() || running)) return;
