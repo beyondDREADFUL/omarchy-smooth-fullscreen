@@ -270,7 +270,7 @@
     } else if (home.dpr !== devicePixelRatio || (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01)) { home = null; return plainly(player, how); } // on another screen since, or another video of another shape
     const began = performance.now(); note("ask");
     desk = unaware = true; astray = false;
-    const first = want, covered = hear("covered", 400);
+    const first = want, covered = hear("covered", 1000);
     tell({ op: want ? "enter" : "leave", box: home.box, radius: corner(video) });
     veil(video); if (want) still(video);
     if (!await covered) { unveil(); loose(); if (desk) tell({ op: "cancel" }); unaware = false; if (!want) home = null; return plainly(player, how); }
