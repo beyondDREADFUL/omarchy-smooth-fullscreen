@@ -17,7 +17,7 @@ Item {
     readonly property int time: 300
     readonly property real depth: 0.035
     property var client: null
-    readonly property var browsers: /^(helium|chrom|google-chrome|brave|microsoft-edge|vivaldi|zen)/i
+    readonly property var browsers: /^(helium|chrom|google-chrome|brave|microsoft-edge|vivaldi|firefox|zen(-|$))/i
     readonly property bool debug: Quickshell.env("SMOOTH_FULLSCREEN_LOG") === "1"
     property bool busy: false
     property bool mapped: false  // a moment longer: the effects must let go of the window before it is taken down, or the shell crashes
@@ -123,7 +123,13 @@ Item {
             homeWin = Qt.rect(win.at[0] - panel.screen.x, win.at[1] - panel.screen.y, win.size[0], win.size[1]);
             homeView = { inner: ask.inner, dpr: ask.dpr };
             radius = (Number(ask.radius) || 0) * ask.dpr / sc;
-            const d = ask.dpr, side = Math.max(0, (homeWin.width * sc - ask.inner[0] * d) / 2), top = homeWin.height * sc - side - ask.inner[1] * d;
+            const d = ask.dpr;
+            let side = Math.max(0, (homeWin.width * sc - ask.inner[0] * d) / 2), top = homeWin.height * sc - side - ask.inner[1] * d;
+            // The browser knows better where its page begins, if it says so: see bridge.js. [0, 0] is also what one says that keeps it to itself.
+            const at = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every(n => Number.isFinite(n) && n >= 0) && (ask.at[0] || ask.at[1]) ? ask.at : null;
+            if (at) { side = at[0] * d; top = at[1] * d; }
+            // A page that does not fit its window has been given wrong sizes, as Firefox does to protect one from being recognised.
+            if (top < -4 || side + ask.inner[0] * d > homeWin.width * sc + 4 || top + ask.inner[1] * d > homeWin.height * sc + 4) { log("wrong sizes"); homeView = null; return close(); }
             r0 = Qt.vector4d(side + p.x * d, top + p.y * d, p.width * d, p.height * d);
             r1 = Qt.vector4d(p.x * d, p.y * d, p.width * d, p.height * d);
             const w = W * sc, h = H * sc, s = Math.min(w / p.width, h / p.height), fw = p.width * s, fh = p.height * s;

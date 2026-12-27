@@ -44,7 +44,8 @@ for browser in "${browsers[@]}"; do
   [[ -f $file && $(<"$file") == "$host" ]] && continue
   mkdir -p "$folder" && write "$file" "$host" || echo "smooth fullscreen: could not write $file" >&2
 done
-if [[ -d $config/zen || -d $HOME/.mozilla/firefox ]]; then
+# Firefox and Zen look here for it, wherever they keep their profiles.
+if [[ -d $config/zen || -d $HOME/.zen || -d $config/mozilla/firefox || -d $HOME/.mozilla/firefox ]]; then
   folder=$HOME/.mozilla/native-messaging-hosts file=$folder/smooth_fullscreen.json
   if [[ -L $folder ]] || { [[ -e $file || -L $file ]] && ! ours_firefox "$file"; }; then
     [[ $1 == --remove ]] || echo "smooth fullscreen: left $file alone, it is a link or someone else's" >&2

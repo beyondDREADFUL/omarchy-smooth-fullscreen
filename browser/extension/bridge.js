@@ -15,6 +15,9 @@
     return port;
   }
   const number = value => typeof value === "number" && Math.abs(value) < 1e5; // nor NaN
+  // Where the page begins in the window: Zen has its tabs beside it. Only Firefox and its kin tell;
+  // without it the desktop takes the page to be in the middle, at the bottom.
+  const place = () => { const at = [window.mozInnerScreenX - window.screenX, window.mozInnerScreenY - window.screenY]; return at.every(number) ? { at } : {}; };
   // The message as the desktop knows it, or null.
   function read(text) {
     let from; try { from = JSON.parse(text); } catch { return null; }
@@ -24,7 +27,7 @@
     if (from.turn) return { ...message, turn: true };
     const { x, y, width, height } = from.box ?? {};
     if (![x, y, width, height].every(number)) return null;
-    return { ...message, box: { x, y, width, height }, radius: number(from.radius) ? from.radius : 0, inner: [innerWidth, innerHeight], dpr: devicePixelRatio };
+    return { ...message, box: { x, y, width, height }, radius: number(from.radius) ? from.radius : 0, inner: [innerWidth, innerHeight], dpr: devicePixelRatio, ...place() };
   }
   document.addEventListener(ASK, event => {
     const message = read(event.detail);

@@ -60,10 +60,10 @@ console.log("ok    bridge.js: only what is known, checked, after a press");
 // ---- bridge.js with Firefox/Zen's browser object
 {
   const fheard = {}, ftold = [], fposted = [], fport = { postMessage: m => fposted.push(JSON.parse(JSON.stringify(m))), onMessage: event(), onDisconnect: event() };
-  const fworld = { console, innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1, navigator: { userActivation: { isActive: true } }, browser: { runtime: { connect: () => fport } }, addEventListener: (n, f) => fheard["window " + n] = f,
+  const fworld = { console, innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1, mozInnerScreenX: 226, mozInnerScreenY: 48, screenX: 40, screenY: 40, navigator: { userActivation: { isActive: true } }, browser: { runtime: { connect: () => fport } }, addEventListener: (n, f) => fheard["window " + n] = f,
     CustomEvent: class { constructor(type, how) { this.detail = how.detail; } }, document: { hasFocus: () => true, addEventListener: (n, f) => fheard[n] = f, dispatchEvent: e => ftold.push(JSON.parse(e.detail).op) } };
   fworld.window = fworld.top = fworld; vm.runInNewContext(code("bridge.js"), fworld);
   fheard["smooth-fullscreen-page"]({ detail: JSON.stringify({ op: "enter", box }) });
-  assert.deepEqual(fposted, [{ op: "enter", box, radius: 0, inner: [1000, 600], dpr: 1 }]); assert.equal(ftold.length, 0);
+  assert.deepEqual(fposted, [{ op: "enter", box, radius: 0, inner: [1000, 600], dpr: 1, at: [186, 8] }]); assert.equal(ftold.length, 0);
   console.log("ok    bridge.js: uses browser.* in Firefox/Zen");
 }

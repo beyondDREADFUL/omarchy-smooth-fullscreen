@@ -45,6 +45,9 @@ os.makedirs(config + "/chromium")
 setup(); new = json.loads(text(file("chromium")))
 assert new["path"] == UP + "/host.py" and os.listdir(os.path.dirname(file("chromium"))) == ["smooth_fullscreen.json"] and not os.path.exists(config + "/vivaldi")
 assert not os.path.exists(ff_file()) # no Zen or Firefox profile yet
+for folder in (home + "/.zen", config + "/mozilla/firefox", home + "/.mozilla/firefox"):
+    os.makedirs(folder); setup(); assert os.path.exists(ff_file()), folder
+    os.remove(ff_file()); os.rmdir(folder)
 os.makedirs(config + "/zen")
 setup(); zen = json.loads(text(ff_file()))
 gecko = json.load(open(UP + "/browser/extension-firefox/manifest.json"))["browser_specific_settings"]["gecko"]["id"]

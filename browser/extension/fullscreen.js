@@ -255,9 +255,9 @@
     want = inside;
     return running = work(player, how).finally(() => { running = null; open = unaware = ending = false; asked = null; });
   }
-  // Firefox/Zen locks Escape through requestFullscreen's option (it has no navigator.keyboard.lock).
-  // Chrome and others ignore a member they do not know.
-  const settle = how => ({ ...(how && typeof how === "object" ? how : {}), keyboardLock: "browser" });
+  // Firefox and Zen have no navigator.keyboard.lock: there Escape comes to the page by an option of
+  // the request itself. A website that uses that option for its own ends keeps the key.
+  const settle = how => { if (lock) return how; ownLock = (how?.keyboardLock ?? "none") !== "none"; return ownLock ? how : { ...how, keyboardLock: "browser" }; };
   const plainly = (player, how) => (asked = want) ? request.call(player, settle(how)) : exit.call(document);
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
@@ -328,9 +328,9 @@
   let ownLock = false;
   if (lock) keyboard.lock = function (...keys) { ownLock = true; return lock.apply(this, keys); };
   addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.repeat || !event.isTrusted || ownLock) return;
-    if (!full() && !running) return;
+    if (event.key !== "Escape" || !event.isTrusted || ownLock || !(full() || running)) return;
     event.stopImmediatePropagation(); event.preventDefault();
+    if (event.repeat || (running && !want)) return; // held, or on its way out already: it never turns back in
     leave(document).catch(() => {});
   }, true);
 })();
