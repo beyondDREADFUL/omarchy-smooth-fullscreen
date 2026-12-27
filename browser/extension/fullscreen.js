@@ -45,12 +45,12 @@
   let holding = false, believed; // the fullscreen element it still believes in meanwhile
   const late = new Map();        // what it is told afterwards
   const missed = new Map();      // and what it has to measure again
-  for (const name of ["fullscreenElement", "webkitFullscreenElement", "webkitCurrentFullScreenElement"]) Object.defineProperty(Document.prototype, name, { configurable: true, enumerable: true, get() { return this === document && holding ? believed : element.call(this); } });
-  Object.defineProperty(Document.prototype, "webkitIsFullScreen", { configurable: true, enumerable: true, get() { return !!this.fullscreenElement; } });
+  for (const name of ["fullscreenElement", "webkitFullscreenElement", "webkitCurrentFullScreenElement", "mozFullScreenElement"]) if (name in Document.prototype) Object.defineProperty(Document.prototype, name, { configurable: true, enumerable: true, get() { return this === document && holding ? believed : element.call(this); } });
+  for (const name of ["webkitIsFullScreen", "mozFullScreen"]) if (name in Document.prototype) Object.defineProperty(Document.prototype, name, { configurable: true, enumerable: true, get() { return !!this.fullscreenElement; } });
   const keepBack = (key, target, make) => event => { if (!holding || !event.isTrusted) return; event.stopImmediatePropagation(); late.set(key, () => target.dispatchEvent(make(event))); };
   addEventListener("resize", keepBack("window", window, () => new Event("resize")), true);
   if (window.visualViewport) visualViewport.addEventListener("resize", keepBack("viewport", visualViewport, () => new Event("resize")), true);
-  for (const type of ["fullscreenchange", "webkitfullscreenchange"]) addEventListener(type, event => {
+  for (const type of ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange"]) addEventListener(type, event => {
     if (event.isTrusted && type === "fullscreenchange") {
       note("FS" + !!full());
       if (up) raise(); // what goes to fullscreen comes above it
@@ -246,19 +246,22 @@
   const gone = () => { if (running && desk) { note("hidden"); tell({ op: "cancel" }); } };
   addEventListener("pagehide", gone, true);
   document.addEventListener("visibilitychange", () => { if (document.hidden) gone(); }, true);
-  function go(inside, player, how) {
+  let by = null;       // the key that began it
+  function turn(inside) { want = inside; if (open && desk) tell({ op: inside ? "enter" : "leave", turn: true }); }
+  const keyNow = () => window.event?.type === "keydown" && window.event.key !== "Escape" ? window.event.code : null;
+  function go(inside, player, how, code = keyNow()) {
     const now = performance.now(), since = now - pressed; pressed = now;
     if (running && ending) { // too late to turn: straight after
       if (want === inside) return running;
-      return next ||= running.catch(() => {}).then(() => { next = null; return !!full() === inside ? undefined : go(inside, player, how); });
+      return next ||= running.catch(() => {}).then(() => { next = null; return !!full() === inside ? undefined : go(inside, player, how, code); });
     }
     if (running) {
       // It asks for the same thing again, as it does not know yet: a press to turn back. Not when it asks twice for one press.
       if (unaware && want === inside && since > 120) inside = !inside;
-      if (want !== inside) { want = inside; if (open && desk) tell({ op: inside ? "enter" : "leave", turn: true }); }
+      if (want !== inside) turn(inside);
       return running;
     }
-    want = inside;
+    want = inside; by = code;
     return running = work(player, how).finally(() => { running = null; open = unaware = ending = false; asked = null; });
   }
   // Firefox and Zen have no navigator.keyboard.lock: there Escape comes to the page by an option of
@@ -332,9 +335,9 @@
   function enter(player, how) { return !running && full() ? request.call(player, settle(how)) : go(true, running ? home?.player || player : player, how); }
   function leave(doc) { return doc === document && (running || (home && full())) ? go(false, home?.player) : exit.call(doc); }
   define(Element.prototype, ["requestFullscreen"], function requestFullscreen(options) { return enter(this, options); });
-  define(Element.prototype, ["webkitRequestFullscreen", "webkitRequestFullScreen"], function webkitRequestFullscreen() { enter(this).catch(() => {}); });
+  define(Element.prototype, ["webkitRequestFullscreen", "webkitRequestFullScreen", "mozRequestFullScreen"], function webkitRequestFullscreen() { enter(this).catch(() => {}); });
   define(Document.prototype, ["exitFullscreen"], function exitFullscreen() { return leave(this); });
-  define(Document.prototype, ["webkitExitFullscreen", "webkitCancelFullScreen"], function webkitExitFullscreen() { leave(this).catch(() => {}); });
+  define(Document.prototype, ["webkitExitFullscreen", "webkitCancelFullScreen", "mozCancelFullScreen"], function webkitExitFullscreen() { leave(this).catch(() => {}); });
 
   // Escape comes to the page (see bridge.js and `settle` above), or the browser would be out
   // before the desktop knows. A website that asked for the key itself, such as a game, keeps it.
@@ -342,6 +345,12 @@
   let ownLock = false;
   if (lock) keyboard.lock = function (...keys) { ownLock = true; return lock.apply(this, keys); };
   addEventListener("keydown", event => {
+    // The same key again, before the website knows of the switch: it may well ignore it now, so it is not asked.
+    if (running && unaware && !ending && event.isTrusted && event.code === by && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.stopImmediatePropagation(); event.preventDefault();
+      if (!event.repeat) turn(!want);
+      return;
+    }
     if (event.key !== "Escape" || !event.isTrusted || ownLock || !(full() || running)) return;
     event.stopImmediatePropagation(); event.preventDefault();
     if (event.repeat || (running && !want)) return; // held, or on its way out already: it never turns back in

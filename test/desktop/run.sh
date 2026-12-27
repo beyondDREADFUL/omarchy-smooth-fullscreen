@@ -17,7 +17,8 @@ if [[ ! -x $OUT/cap ]]; then
   cc -O2 -w -I"$OUT" -o "$OUT/cap" "$here/cap.c" "$OUT/sc.c" -lwayland-client
 fi
 
-outer=$XDG_RUNTIME_DIR run=$(mktemp -d "$XDG_RUNTIME_DIR/smooth-test.XXXXXX")
+set +e
+outer=$XDG_RUNTIME_DIR run=$(mktemp -d "$XDG_RUNTIME_DIR/sfXXXX") # short: a socket's path has room for 107 letters
 cat >"$OUT/desktop.sh" <<END
 #!/bin/bash
 export HOME=$OUT/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
@@ -41,4 +42,4 @@ hyprctl output create headless T1 >/dev/null; sleep .4
 hyprctl eval 'hl.monitor({ output = "WAYLAND-1", disabled = true })' >/dev/null; sleep .3
 quickshell -n -p "$here/shell" >"$OUT/shell.log" 2>&1 & sleep 1.5
 foot sh -c 'cat /etc/os-release; sleep 999' >/dev/null 2>&1 & sleep .5
-timeout -k 2 "${MAX:-150}" dbus-run-session node "$here/movement.mjs"
+timeout -k 2 "${MAX:-150}" dbus-run-session node "$here/movement.mjs" 2> >(grep -vE "dbus-daemon|portal|LOG\\]|ERR\\]|bus|^$" >&2)
