@@ -50,7 +50,7 @@ omarchy restart shell
 hyprctl reload
 ```
 
-Then press the reload arrow on the extension's card in `chrome://extensions`, or open the new `.xpi` in Zen or Firefox, and reload your tabs.
+Then press the reload arrow on the extension's card in `chrome://extensions`, and reload your tabs. Zen and Firefox fetch a new version of the extension by themselves, usually within a day.
 
 Coming from 1.1.0 or older? The extension has moved to `browser/extension`: remove its card and do step 2 again.
 
@@ -91,6 +91,8 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 **What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json` for Chromium-based browsers and `~/.mozilla/native-messaging-hosts/smooth_fullscreen.json` for Zen and Firefox, so the extension can reach the desktop. A link, or a file of that name that belongs to something else, is left alone. It also tells the running Hyprland to show the plugin's cover without a fade, and to skip the window animation of the one window being moved, while it moves. Your Hyprland files are not touched.
 
 **Tests.** `python3 -I test/test.py` checks the message limits, `setup` and which page is heard. It needs `node`, and touches nothing outside a temporary folder.
+
+`test/desktop/run.sh` films the movement in a real browser, on a hidden desktop.
 
 ## Credits
 

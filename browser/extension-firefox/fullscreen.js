@@ -109,7 +109,7 @@
   const sheet = new CSSStyleSheet(), mark = document.createElement("div");
   mark.setAttribute("popover", "manual");
   let up = null; // the video, while it is lifted
-  function lift(video, to) {
+  function lift(video, to, marked) {
     const r = home.rect, b = home.box, W = wide(), H = high(), k = Math.min(W / b.width, H / b.height);
     sheet.replaceSync(`
       [data-sf-up] { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important;
@@ -124,11 +124,11 @@
         [data-sf-mark=full] { left: ${(W - b.width * k) / 2}px !important; top: ${(H - b.height * k) / 2}px !important } }`);
     if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     up = video;
-    video.setAttribute("popover", "manual"); document.body.append(mark);
+    video.setAttribute("popover", "manual"); if (marked) document.body.append(mark);
     aim(to);
   }
-  function aim(to) { up.setAttribute("data-sf-up", to); mark.setAttribute("data-sf-mark", to); raise(); }
-  function raise() { for (const one of [up, mark]) try { if (one.matches(":popover-open")) one.hidePopover(); one.showPopover(); } catch (error) { note("raise " + error.message); } }
+  function aim(to, marked) { if (marked && !mark.isConnected) document.body.append(mark); up.setAttribute("data-sf-up", to); mark.setAttribute("data-sf-mark", to); raise(); }
+  function raise() { for (const one of [up, mark]) if (one.isConnected) try { if (one.matches(":popover-open")) one.hidePopover(); one.showPopover(); } catch (error) { note("raise " + error.message); } }
   function drop() {
     if (!up) return;
     const video = up; up = null;
@@ -182,6 +182,12 @@
   // Can it be lifted? Not one that is a popover already, nor inside a web component, where the stylesheet does not reach.
   // And on Twitch not while the channel is off: a banner is shown over an empty video.
   const fits = (player, video) => video && (shape(video) || !video.closest(".persistent-player")) && video !== player && video.getRootNode() === document && !video.hasAttribute("popover") && "showPopover" in video;
+
+  // Something of the page, not of the player, lies over the video: Twitch's chat and messages do.
+  function hidden(video) {
+    const b = home.box, over = (x, y) => { const top = document.elementFromPoint(b.x + b.width * x, b.y + b.height * y); return top && !home.part.contains(top) && !top.contains(video); };
+    return [0.05, 0.3, 0.5, 0.7, 0.95].some(x => [0.1, 0.5, 0.9].some(y => over(x, y)));
+  }
 
   // ---- The player's buttons are out of sight while the video moves.
   const veiled = [];
@@ -270,16 +276,24 @@
     } else if (home.dpr !== devicePixelRatio || (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01)) { home = null; return plainly(player, how); } // on another screen since, or another video of another shape
     const began = performance.now(); note("ask");
     desk = unaware = true; astray = false;
-    const first = want, covered = hear("covered", 1000);
-    tell({ op: want ? "enter" : "leave", box: home.box, radius: corner(video) });
+    const first = want;
+    const round = corner(video), early = want && (video.closest(".persistent-player") || hidden(video));
+    tell({ op: want ? "enter" : "leave", box: home.box, radius: round, hold: !!early });
     veil(video); if (want) still(video);
-    if (!await covered) { unveil(); loose(); if (desk) tell({ op: "cancel" }); unaware = false; if (!want) home = null; return plainly(player, how); }
+    // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
+    // The desktop covers the page at once, and holds the movement until this is drawn.
+    let drawn = null;
+    if (early) { lift(video, "full", false); drawn = frames(2).then(() => sleep(LAG)).then(() => { if (desk) tell({ op: "move" }); }); }
+    if (!await hear("covered", 1500)) { // the desktop itself gives up sooner
+      drop(); wipe(); unveil(); loose(); if (desk) tell({ op: "cancel" }); unaware = false; if (!want) home = null; return plainly(player, how); }
     let refused = null;
     try {
+      await drawn;
       if (want !== first) tell({ op: want ? "enter" : "leave", turn: true });
       open = true;
       await sleep(Math.max(0, FADE - (performance.now() - began)));
-      lift(video, want ? "full" : "home"); loose(); note("lifted");
+      if (up) aim(want ? "full" : "home", true); else lift(video, want ? "full" : "home", true);
+      loose(); note("lifted");
       await frames(2); await sleep(LAG);
       hold();
       tell({ op: "track" }); await sleep(8);

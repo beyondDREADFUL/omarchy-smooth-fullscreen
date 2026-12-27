@@ -1,0 +1,49 @@
+// Drives Firefox and Zen (WebDriver BiDi) or a Chromium browser (CDP) in the same way.
+// YouTube sends no video to a browser that is driven, so its own page gets a clip of ours.
+import { spawn, spawnSync, execSync } from "child_process"; import fs from "fs";
+const HERE = import.meta.dirname; export const OUT = process.env.OUT, sleep = ms => new Promise(r => setTimeout(r, ms));
+export const key = k => spawnSync("wtype", k === "esc" ? ["-k", "Escape"] : [k]);
+export const sh = c => { try { return execSync(c, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
+export async function start(kind, { profile, prefs = {}, ext = true, args = [], port = 9431, wrap = [] } = {}) {
+  const plugin = process.env.PLUGIN, log = fs.openSync(`${OUT}/browser.log`, "w");
+  const make = (bin, a) => spawn(wrap[0] ?? bin, [...wrap.slice(1), ...(wrap[0] ? [bin] : []), ...a], { stdio: ["ignore", log, log] });
+  let id = 0; const wait = {}, connect = async url => { const ws = new WebSocket(url); await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; }); ws.onmessage = m => { const d = JSON.parse(m.data); wait[d.id]?.(d); }; return (method, params = {}) => new Promise((r, x) => { const t = setTimeout(() => { console.log("STUCK", method); sh(`grim ${OUT}/stuck.png`); x(new Error("stuck " + method)); }, 12000); wait[++id] = d => (clearTimeout(t), d.error) ? x(new Error(method + " " + JSON.stringify(d.error) + (d.message ?? ""))) : r(d.result); ws.send(JSON.stringify({ id, method, params })); }); };
+  if (kind === "chromium") {
+    const proc = make(process.env.BROWSER, [`--remote-debugging-port=${port}`, `--user-data-dir=${process.env.HOME}/.config/chromium`, "--hide-crash-restore-bubble", `--load-extension=${plugin}/browser/extension`, `--disable-extensions-except=${plugin}/browser/extension`, "--disable-features=DisableLoadExtensionCommandLineSwitch", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--lang=en-US", "--ozone-platform=wayland", ...args, "about:blank"]);
+    let list; for (let i = 0; i < 80; i++) { try { list = (await (await fetch(`http://localhost:${port}/json`)).json()).filter(t => t.type === "page"); if (list.length) break; } catch {} await sleep(200); }
+    const send = await connect(list[0].webSocketDebuggerUrl); await sleep(3500); for (const t of (await (await fetch(`http://localhost:${port}/json`)).json()).filter(t => t.type === "page" && t.id !== list[0].id)) await fetch(`http://localhost:${port}/json/close/${t.id}`); await send("Page.enable"); await send("Page.bringToFront");
+    const ev = async e => { const r = await send("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true, userGesture: false }); return r.result?.value; };
+    return { proc, send, ev, nav: async u => { await send("Page.navigate", { url: u }); await sleep(2500); }, cookie: (name, value, domain) => send("Network.setCookie", { name, value, domain, path: "/", secure: true }),
+      click: async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }); }, move: (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }), close: () => send("Browser.close").catch(() => {}) };
+  }
+  profile ??= `${process.env.HOME}/p-${kind}-${Date.now()}`; fs.mkdirSync(profile, { recursive: true });
+  const all = { "remote.prefs.recommended": false, "browser.shell.checkDefaultBrowser": false, "browser.aboutwelcome.enabled": false, "zen.welcome-screen.seen": true, "datareporting.policy.dataSubmissionEnabled": false, "toolkit.telemetry.reportingpolicy.firstRun": false, "browser.startup.homepage_override.mstone": "ignore", "startup.homepage_welcome_url": "", "termsofuse.bypassNotification": true, "browser.sessionstore.resume_from_crash": false, "browser.sessionstore.max_resumed_crashes": 0, "datareporting.healthreport.uploadEnabled": false, "browser.preonboarding.enabled": false, "app.update.enabled": false, "media.volume_scale": "0.0", "media.autoplay.default": 0, "intl.accept_languages": "en-US", "browser.dom.window.dump.enabled": true, "devtools.console.stdout.content": true, ...prefs };
+  if (profile) fs.writeFileSync(profile + "/user.js", Object.entries(all).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n"));
+  const proc = make(process.env.BROWSER, [`--remote-debugging-port=${port}`, "--remote-allow-system-access", "--profile", profile, ...args]);
+  let send; for (let i = 0; i < 100; i++) { try { send = await connect(`ws://127.0.0.1:${port}/session`); break; } catch { await sleep(200); } }
+  await send("session.new", { capabilities: {} });
+  if (ext) await send("webExtension.install", { extensionData: process.env.PACKAGE ? { type: "archivePath", path: process.env.PACKAGE } : { type: "path", path: ext === true ? `${plugin}/browser/${fs.existsSync(plugin + "/browser/extension-firefox") ? "extension-firefox" : "extension"}` : ext } });
+  await sleep(1200); const context = (await send("browsingContext.create", { type: "tab" })).context;
+  const ev = async e => { const r = await send("script.evaluate", { expression: e, target: { context }, awaitPromise: true, userActivation: false }); if (r.type === "exception") throw new Error(r.exceptionDetails.text); return r.result?.value; };
+  const mouse = acts => send("input.performActions", { context, actions: [{ type: "pointer", id: "m", actions: acts }] });
+  return { proc, send, ev, context, nav: u => send("browsingContext.navigate", { context, url: u, wait: "interactive" }), cookie: (name, value, domain) => send("storage.setCookie", { cookie: { name, value: { type: "string", value }, domain, path: "/", secure: true } }),
+    click: (x, y) => mouse([{ type: "pointerMove", x: Math.round(x), y: Math.round(y) }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]), move: (x, y) => mouse([{ type: "pointerMove", x: Math.round(x), y: Math.round(y) }]), close: () => send("browser.close").catch(() => {}) };
+}
+export async function video(b, url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ") {
+  if (/youtube/.test(url)) for (const [n, v] of [["SOCS", "CAI"], ["PREF", "f6=400&hl=en&gl=US"]]) await b.cookie(n, v, ".youtube.com");
+  if (b.context) await b.send("browsingContext.activate", { context: b.context }); await b.nav(url); for (let i = 0; i < 60 && !(await b.ev("document.querySelector('video')?.videoWidth > 0")); i++) { await sleep(250); if (i === 12) await b.ev("void [...document.querySelectorAll('button')].find(b=>/^\\s*(reject|decline)/i.test(b.ariaLabel||b.textContent))?.click()"); }
+  if (/youtube/.test(url)) { const clip = fs.readFileSync(`${OUT}/clip.webm`).toString("base64"); await b.ev(`(async()=>{document.querySelector('#movie_player').pauseVideo?.();const v=document.querySelector('video');v.srcObject=null;v.src=URL.createObjectURL(new Blob([Uint8Array.from(atob("${clip}"),c=>c.charCodeAt(0))],{type:"video/webm"}));v.loop=true;v.muted=true;await v.play();setInterval(()=>{if(v.paused)v.play().catch(()=>{})},300);const p=document.querySelector('#movie_player');for(const c of ['buffering-mode','unstarted-mode','ytp-error'])p.classList.remove(c)})()`); }
+  await b.ev(`(()=>{window.__t=[];window.__m=[];document.addEventListener('smooth-fullscreen-page',e=>{const o=JSON.parse(e.detail).op;__m.push('<'+o);if(o==='enter'||o==='leave')window.__a=performance.now()});document.addEventListener('smooth-fullscreen-desk',e=>{const o=JSON.parse(e.detail).op;__m.push(o);if(o==='covered')__t.push(Math.round(performance.now()-__a))})})()`);
+  for (let i = 0; i < 12 && !(await b.ev("(v=>v.readyState>2&&!v.paused&&v.currentTime>(window.__c??=v.currentTime)+1)(document.querySelector('video'))")); i++) await sleep(500);
+  console.log("focus", await focus(b)); await sleep(500);
+}
+export async function focus(b) { // the window in front, the keyboard in the page
+  const c = JSON.parse(sh("hyprctl clients -j") || "[]").find(c => !/foot/.test(c.class)); if (c) sh(`hyprctl dispatch 'hl.dsp.focus({ window = "address:${c.address}" })'`);
+  if (b.context) await b.send("browsingContext.activate", { context: b.context }); await sleep(300); for (let i = 0; i < 4 && !(await b.ev("document.hasFocus()")); i++) { spawnSync("wtype", ["-k", i % 2 ? "Escape" : "F6"]); await sleep(500); }
+  if (!(await b.ev("document.hasFocus()"))) { await b.click(5, 500); await sleep(300); } await b.ev("document.activeElement?.blur()"); return b.ev("document.hasFocus()");
+}
+export async function rec(name, len, steps) { // steps: functions or pauses; makes a contact sheet
+  const f = `${OUT}/${name}`, cap = spawn(`${OUT}/cap`, [f + ".raw", String(len)], { stdio: "ignore" }), over = new Promise(r => cap.on("exit", r)); await sleep(150); const t = [];
+  for (const s of steps) typeof s === "number" ? await sleep(s) : (t.push(Date.now()), await s()); await over; fs.writeFileSync(f + ".keys", t.join("\n"));
+  return spawnSync("python3", ["-I", `${HERE}/sheet.py`, f]).stdout.toString().trim();
+}

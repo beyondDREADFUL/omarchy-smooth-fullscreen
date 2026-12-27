@@ -29,6 +29,7 @@ Item {
     property bool isFull: false
     property bool fromFull: false
     property bool turned: false
+    property bool held: false   // covered, but the video is not free of its page yet
     property var ask: null
     property var win: null
     property rect home: Qt.rect(0, 0, 0, 0)
@@ -68,12 +69,12 @@ Item {
             // A player in a frame of the page may be scrolled out of the window: nothing to film there.
             const [wide, high] = m.inner;
             if (grow && !(m.box.x > -2 && m.box.y > -2 && m.box.x + m.box.width < wide + 2 && m.box.y + m.box.height < high + 2)) return answer(from, "no");
-            client = from; ask = m; big = grow; fromFull = isFull = !grow; ready = landing = shown = over = turned = false; gone = lift = 0; corners = 1; win = null; filming = null;
+            client = from; ask = m; big = grow; held = m.hold === true; fromFull = isFull = !grow; ready = landing = shown = over = turned = false; gone = lift = 0; corners = 1; win = null; filming = null;
             fallback = grow ? 0 : 2;
             panel.screen = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
             sc = Hyprland.focusedMonitor?.scale ?? 1;
             mapped = true; busy = true;
-            guard.restart(); where.put();
+            guard.restart(); soon.restart(); where.put();
             return;
         }
         if (!busy || from !== client) return;
@@ -81,6 +82,7 @@ Item {
         if (over) return;
         if (m.op === "cancel") giveWay("cancel");
         else if (m.op === "away") away.put();
+        else if (m.op === "move") { if (held && shown) go(); held = false; }
         else if (m.op === "track") fallback = -1;
         else if (m.op === "ready") { ready = true; settle(); }
         else if (m.op === "clean" && !out.running) { say("done"); gone = 1; close(); } // at once: a fade would show two moments of the video in one
@@ -176,16 +178,17 @@ Item {
         }
     }
     FrameAnimation { id: warming; property int n: 0; running: false; property int all: 0; onRunningChanged: all = 0; onTriggered: if ((n = frameTime > 0.035 && ++all < 6 ? 0 : n + 1) >= 2) { running = false; if (!root.busy) return; // after a slow frame, as the very first is, the film must catch up first
-        root.warm = false; root.shown = true; root.go(); tellWhen.wait(); } }
+        root.warm = false; root.shown = true; root.log("shown"); if (root.held) holding.restart(); else root.go(); tellWhen.wait(); } }
     FrameAnimation { id: tellWhen; property int n: 0; function wait() { n = 0; running = true; } running: false; onTriggered: if (++n >= 2) { running = false; root.say("covered"); } }
-    function go() { run.restart(); shade.restart(); if (big) square.restart(); }
+    Timer { id: holding; interval: 250; onTriggered: if (root.busy && root.shown && root.held) root.go(); }
+    function go() { held = false; holding.stop(); log("moves"); run.restart(); shade.restart(); if (big) square.restart(); }
     NumberAnimation { id: run; target: root; property: "t"; to: root.big ? 1 : 0; duration: root.time; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.25, 0, 0, 1, 1, 1]; onFinished: { root.reveal(); root.settle(); } }
     NumberAnimation { id: shade; target: root; property: "dark"; to: root.big ? 1 : 0; duration: root.big ? 165 : 230; easing.type: Easing.InOutQuad; onFinished: { root.settle(); } }
-    NumberAnimation { id: square; target: root; property: "corners"; to: 0; duration: 80 }
+    NumberAnimation { id: square; target: root; property: "corners"; to: 0; duration: 80; easing.type: Easing.OutCubic }
     NumberAnimation { id: out; target: root; property: "gone"; to: 1; duration: 80; easing.type: Easing.InOutQuad; onFinished: root.close() }
-    NumberAnimation { id: rise; target: root; property: "lift"; to: 1; duration: 80 }
+    NumberAnimation { id: rise; target: root; property: "lift"; to: 1; duration: 80; easing.type: Easing.OutCubic }
     function reveal() { if (busy && shown && !big && fromFull && !isFull && !run.running && lift === 0) { log("reveal"); rise.start(); } }
-    function settle() { if (!busy || over || !shown || !ready || landing || run.running || shade.running) return; landing = true; fallback = big ? 2 : 0; say("locked"); }
+    function settle() { if (!busy || over || !shown || held || !ready || landing || run.running || shade.running) return; landing = true; fallback = big ? 2 : 0; say("locked"); }
     // Hyprland's own animation would move only the window's edges: the page in it changes size
     // at once. So it stays out of this one, and of no other.
     property string stilled: ""
@@ -194,11 +197,13 @@ Item {
         if (stilled) Hyprland.dispatch(`hl.dsp.window.set_prop({ prop = "no_anim", value = "${on ? "1" : "unset"}", window = "address:${stilled}" })`);
         if (!on) stilled = "";
     }
-    function close() { log("close"); still(false); guard.stop(); run.stop(); shade.stop(); square.stop(); rise.stop(); out.stop(); warming.running = tellWhen.running = false; if (busy && gone < 1) say("no"); busy = shown = landing = warm = false; view.captureSource = null; if (!big && gone === 1) page.captureSource = null; unmap.restart(); sweep.restart(); }
+    function close() { log("close"); still(false); guard.stop(); soon.stop(); holding.stop(); run.stop(); shade.stop(); square.stop(); rise.stop(); out.stop(); warming.running = tellWhen.running = false; if (busy && gone < 1) say("no"); busy = shown = landing = warm = false; view.captureSource = null; if (!big && gone === 1) page.captureSource = null; unmap.restart(); sweep.restart(); }
     // The graphics driver keeps what was given back for the next time, until something is given back a while later: this is that.
     Timer { id: sweep; interval: 2200; onTriggered: { if (root.busy) return; if (view2.captureSource) { view2.captureSource = null; restart(); } else view3.captureSource = null; } }
     Timer { id: unmap; interval: 50; onTriggered: if (!root.busy) root.mapped = false }
-    Timer { id: guard; interval: 2700; onTriggered: root.close() }
+    // Too slow to begin: fullscreen goes the plain way at once. The page does not decide this, or it would do so when the movement has just begun.
+    Timer { id: soon; interval: 900; onTriggered: if (root.busy && !root.shown) { root.log("too slow"); root.close(); } }
+    Timer { id: guard; interval: 4500; /* longer than the page itself waits for a slow website */ onTriggered: root.close() }
 
     PanelWindow {
         id: panel

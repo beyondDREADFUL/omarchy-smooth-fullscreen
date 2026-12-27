@@ -4,7 +4,7 @@
   if (window !== top) return;
   const api = globalThis.browser ?? globalThis.chrome;
   const ASK = "smooth-fullscreen-page", TOLD = "smooth-fullscreen-desk";
-  const OPS = ["enter", "leave", "away", "cancel", "track", "ready", "clean"];
+  const OPS = ["enter", "leave", "away", "cancel", "move", "track", "ready", "clean"];
   let port = null;
   const told = message => document.dispatchEvent(new CustomEvent(TOLD, { detail: JSON.stringify(message) }));
   function connect() {
@@ -27,7 +27,7 @@
     if (from.turn) return { ...message, turn: true };
     const { x, y, width, height } = from.box ?? {};
     if (![x, y, width, height].every(number)) return null;
-    return { ...message, box: { x, y, width, height }, radius: number(from.radius) ? from.radius : 0, inner: [innerWidth, innerHeight], dpr: devicePixelRatio, ...place() };
+    return { ...message, box: { x, y, width, height }, radius: number(from.radius) ? from.radius : 0, ...(from.hold === true ? { hold: true } : {}), inner: [innerWidth, innerHeight], dpr: devicePixelRatio, ...place() };
   }
   document.addEventListener(ASK, event => {
     const message = read(event.detail);
