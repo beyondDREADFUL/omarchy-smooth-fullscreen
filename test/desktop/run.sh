@@ -5,11 +5,12 @@
 #   SIGNED=1   installed for good, as a user does: the browser refuses it without Mozilla's signature
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
 #   SCALE=1.333333   the scale of its screen        WIDE=1   the browser alone, not beside another window
+#   MASKED=1   Firefox and Zen: the browser hides the size of the screen from websites
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, ss, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,11p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Everything that is run or trusted is made anew in WORK, which only this user can enter. OUT gets the films and logs, and nothing is ever run from it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/smooth-fullscreen-work.XXXXXXXX")
@@ -32,16 +33,19 @@ mkdir -p "$WORK/bin"
 for command in systemctl dbus-update-activation-environment; do ln -sfn /usr/bin/true "$WORK/bin/$command"; done
 cat >"$WORK/desktop.sh" <<END
 #!/bin/bash
-export PATH=$WORK/bin:\$PATH HOME=$WORK/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY SCALE=${SCALE:-1} HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
+work=\$1 out=\$2 here=\$3
+export PATH=\$work/bin:\$PATH HOME=\$work/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY SCALE=${SCALE:-1} HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
 unset HYPRLAND_INSTANCE_SIGNATURE DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
 echo \$\$ >$run/pid
-exec Hyprland --config $here/hyprland.lua >$OUT/hyprland.log 2>&1
+exec Hyprland --config "\$here/hyprland.lua" >"\$out/hyprland.log" 2>&1
 END
 chmod +x "$WORK/desktop.sh"
 # At once and by its own number, never by Hyprland's own way out: that has ended the real session.
 finish() { kill $(jobs -p) 2>/dev/null || true; [[ -f $run/pid ]] && kill -KILL "$(<"$run/pid")" 2>/dev/null; sleep 1; rm -rf "$run" "$WORK" 2>/dev/null || { sleep 1; rm -rf "$run" "$WORK"; }; }
 trap finish EXIT
-hyprctl eval "hl.exec_cmd('$WORK/desktop.sh', { workspace = 'special:smooth-test silent' })" >/dev/null
+# Quoted for the shell first and for Lua then: the folders may have any name.
+command=$(printf '%q ' "$WORK/desktop.sh" "$WORK" "$OUT" "$here") command=${command//\\/\\\\} command=${command//\"/\\\"}
+hyprctl eval "hl.exec_cmd(\"$command\", { workspace = 'special:smooth-test silent' })" >/dev/null
 for _ in {1..80}; do signature=$(ls "$run/hypr" 2>/dev/null | head -1); [[ -n $signature && -S $run/hypr/$signature/.socket.sock ]] && break; sleep .1; done
 [[ -n $signature ]] || { echo "the hidden desktop did not start: $OUT/hyprland.log"; exit 1; }
 sleep 1

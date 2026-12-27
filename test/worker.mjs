@@ -45,15 +45,16 @@ console.log("ok    worker.js: one video at a time, from the tab in front");
 
 // ---- bridge.js
 const heard = {}, told = [], posted = [], user = { isActive: true }, port = { postMessage: m => posted.push(JSON.parse(JSON.stringify(m))), onMessage: event(), onDisconnect: event() };
-let focus = true;
+let focus = true; const raw = [];
 const world = { console, innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1.5, navigator: { userActivation: user }, chrome: { runtime: { connect: () => port } }, addEventListener: (n, f) => heard["window " + n] = f,
-  CustomEvent: class { constructor(type, how) { this.detail = how.detail; } }, document: { hasFocus: () => focus, addEventListener: (n, f) => heard[n] = f, dispatchEvent: e => told.push(JSON.parse(e.detail).op) } };
+  CustomEvent: class { constructor(type, how) { this.detail = how.detail; } }, document: { hasFocus: () => focus, addEventListener: (n, f) => heard[n] = f, dispatchEvent: e => { raw.push(e.detail); told.push(JSON.parse(e.detail).op); } } };
 world.window = world.top = world; vm.runInNewContext(code("bridge.js"), world);
 const ask = m => { heard["smooth-fullscreen-page"]({ detail: typeof m === "string" ? m : JSON.stringify(m) }); return [posted.splice(0), told.splice(0).join()]; };
 const box = { x: 1, y: 2, width: 300, height: 200 };
 assert.deepEqual(ask({ op: "enter", box: { ...box, more: "x" }, radius: 12, inner: [9, 9], dpr: 9, extra: "y".repeat(9999) }), [[{ op: "enter", box, radius: 12, inner: [1000, 600], dpr: 1.5 }], ""]);
 for (const bad of ["no json", "null", "7", { op: "hello" }, { op: "anything" }, { op: "enter" }, { op: "enter", box: { ...box, x: "1" } }, { op: "enter", box: { ...box, width: 1e9 } }]) assert.deepEqual(ask(bad), [[], "no"], JSON.stringify(bad));
 user.isActive = false; assert.deepEqual(ask({ op: "enter", box }), [[], "no"]); user.isActive = true; focus = false; assert.deepEqual(ask({ op: "enter", box }), [[], "no"]);
+port.onMessage.fire({ op: "covered", px: [2880, 1800] }); assert.equal(raw.at(-1), '{"op":"covered"}'); told.length = 0; // the page is not told the size of the screen
 assert.equal(heard["window message"], undefined); // nothing from the frames in a page
 console.log("ok    bridge.js: only what is known, checked, after a press");
 

@@ -37,7 +37,6 @@
   const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const waits = new Map(); // what the desktop is to say next
-  let pixels = null; // the screen's size, from the desktop
   let desktop = false; // the desktop is with us
   let astray = false; // the window came back in another place: no use in waiting
   // Ask for the answer before the question: a "no" may come at once.
@@ -57,16 +56,13 @@
       waits.set(op, end);
     });
   document.addEventListener(TOLD, (event) => {
-    const { op, px } = JSON.parse(event.detail);
-    if (px) pixels = px;
+    const { op } = JSON.parse(event.detail);
     if (op === "no") {
       desktop = false;
       for (const done of waits.values()) done(false);
     } else if (op === "moved") astray = true;
     else waits.get(op)?.(true);
   });
-  const wide = () => (pixels ? pixels[0] / devicePixelRatio : screen.width);
-  const high = () => (pixels ? pixels[1] / devicePixelRatio : screen.height);
 
   // ---- What the website may not hear yet.
   const element = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenElement").get;
@@ -234,9 +230,9 @@
   function lift(video, to, marked) {
     const r = home.rect;
     const b = home.box;
-    const W = wide();
-    const H = high();
-    const k = Math.min(W / b.width, H / b.height);
+    // Fullscreen, as large as fits.
+    const w = `min(100vw, 100vh * ${b.width / b.height})`;
+    const h = `min(100vh, 100vw * ${b.height / b.width})`;
     liftSheet.replaceSync(`
       [data-sf-up] { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important;
         margin: 0 !important; border: 0 !important; padding: 0 !important; max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important;
@@ -244,10 +240,10 @@
         background: #000 !important; overflow: clip !important; transition: none !important; border-radius: 0 !important; pointer-events: none !important }
       [data-sf-mark] { position: fixed !important; inset: auto !important; margin: 0 !important; border: 0 !important; padding: 0 !important; width: 12px !important; height: 4px !important;
         left: ${b.x}px !important; top: ${b.y}px !important; overflow: clip; display: block; background: linear-gradient(90deg, #0f0 4px, #00f 4px, #00f 8px, #f00 8px) !important; pointer-events: none !important }
-      @media (min-width: ${W - 2}px) and (min-height: ${H - 2}px) {
+      @media (min-width: ${screen.width - 2}px) and (min-height: ${screen.height - 2}px) {
         :root, body { scrollbar-width: none !important }
-        [data-sf-up=full] { left: 0 !important; top: 0 !important; width: ${W}px !important; height: ${H}px !important }
-        [data-sf-mark=full] { left: ${(W - b.width * k) / 2}px !important; top: ${(H - b.height * k) / 2}px !important } }`);
+        [data-sf-up=full] { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important }
+        [data-sf-mark=full] { left: calc((100vw - ${w}) / 2) !important; top: calc((100vh - ${h}) / 2) !important } }`);
     if (!document.adoptedStyleSheets.includes(liftSheet))
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, liftSheet];
     lifted = video;
@@ -423,7 +419,7 @@
       await frame();
       if (
         !!full() === inside &&
-        (inside ? innerHeight >= high() - 2 : innerWidth === home.inner[0] && innerHeight === home.inner[1])
+        (inside ? innerHeight >= screen.height - 2 : innerWidth === home.inner[0] && innerHeight === home.inner[1])
       )
         break;
     }
