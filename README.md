@@ -84,7 +84,7 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 - Some videos go to fullscreen the plain way: a Twitch channel that is offline, a video partly scrolled out of the window, or one that moved to another screen since it went in. So does everything if you have "reduce motion" on.
 - The picture runs about 0.07 seconds behind while it moves, so the video skips that much once, when it lands.
 - On Twitch, the player's buttons can linger for a moment on the way in.
-- Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome, and in Zen Browser 1.28b (Gecko 162). Reports from other hardware and browsers are welcome.
+- Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome, and in Zen 1.28b and Firefox 162 on a test desktop. Reports from other hardware and browsers are welcome.
 
 **Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only the window of the browser that asked, only while that window and that tab are in front, only after you pressed something in it, and the film goes nowhere but the screen. It tells your own desktop where the video is on the screen, through a local socket.
 
