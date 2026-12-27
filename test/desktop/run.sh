@@ -22,16 +22,19 @@ fi
 
 set +e
 outer=$XDG_RUNTIME_DIR run=$(mktemp -d "$XDG_RUNTIME_DIR/sfXXXX") # short: a socket's path has room for 107 letters
+# Hyprland ends the session of whoever is logged in when it closes: these two do nothing in here.
+mkdir -p "$OUT/bin"
+for command in systemctl dbus-update-activation-environment; do ln -sfn /usr/bin/true "$OUT/bin/$command"; done
 cat >"$OUT/desktop.sh" <<END
 #!/bin/bash
-export HOME=$OUT/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
+export PATH=$OUT/bin:\$PATH HOME=$OUT/home XDG_RUNTIME_DIR=$run WAYLAND_DISPLAY=$outer/$WAYLAND_DISPLAY HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1
 unset HYPRLAND_INSTANCE_SIGNATURE DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
 echo \$\$ >$run/pid
 exec Hyprland --config $here/hyprland.lua >$OUT/hyprland.log 2>&1
 END
 chmod +x "$OUT/desktop.sh"
-# By its own number, never by Hyprland's exit: that has ended the real session.
-finish() { kill $(jobs -p) 2>/dev/null || true; [[ -f $run/pid ]] && kill "$(<"$run/pid")" 2>/dev/null; sleep 1; rm -rf "$run"; }
+# At once and by its own number, never by Hyprland's own way out: that has ended the real session.
+finish() { kill $(jobs -p) 2>/dev/null || true; [[ -f $run/pid ]] && kill -KILL "$(<"$run/pid")" 2>/dev/null; sleep 1; rm -rf "$run"; }
 trap finish EXIT
 hyprctl eval "hl.exec_cmd('$OUT/desktop.sh', { workspace = 'special:smooth-test silent' })" >/dev/null
 for _ in {1..80}; do signature=$(ls "$run/hypr" 2>/dev/null | head -1); [[ -n $signature && -S $run/hypr/$signature/.socket.sock ]] && break; sleep .1; done

@@ -16,7 +16,7 @@ if (!process.env.ONLY && !process.env.GAPS) { await sleep(5500); console.log("un
 let lost = 0;
 for (const gaps of process.env.GAPS?.split(",") ?? []) {
   const before = await b.ev("!!document.fullscreenElement"), waits = gaps.split("+").map(Number); await b.ev("__m.splice(0)"); f(); for (const ms of waits) { await sleep(ms); f(); } await sleep(3500);
-  const s = await state(), ok = s.full === (waits.length % 2 ? before : !before) && s.left === 0; lost += !ok; console.log(ok ? "ok  " : "BAD ", "gap", gaps, before ? "from full" : "from home", s.said); await b.ev("__m.splice(0)");
+  const s = await state(), ok = s.full === (waits.length % 2 ? before : !before) && s.left === 0 && /done/.test(s.said); lost += !ok; console.log(ok ? "ok  " : "BAD ", "gap", gaps, before ? "from full" : "from home", s.said); await b.ev("__m.splice(0)");
 }
 if (process.env.GAPS) { console.log("bad", lost); await b.close(); process.exit(lost ? 1 : 0); }
 const only = process.env.ONLY?.split(","); let bad = 0;
