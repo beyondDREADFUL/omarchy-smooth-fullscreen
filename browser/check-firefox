@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -I
+"""browser/check-firefox <file.xpi>: is this signed package made from this folder's source?
+
+Every file in it must be the one browser/pack-firefox would pack from here, and nothing else may be
+in it but Mozilla's signature (META-INF). Mozilla drops the newline at the end of manifest.json;
+that is the only difference allowed. The signature itself is checked by the browser.
+"""
+import hashlib, sys, zipfile
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
+source = {"manifest.json": here / "manifest-firefox.json"}
+source.update((script.name, script) for script in (here / "extension").glob("*.js"))
+signature = {"META-INF/" + name for name in ("cose.manifest", "cose.sig", "manifest.mf", "mozilla.sf", "mozilla.rsa")}
+wrong = []
+with zipfile.ZipFile(sys.argv[1]) as package:
+    names = package.namelist()
+    if len(names) != len(set(names)):
+        wrong.append("a name is in it twice")
+    wrong += [f"{name}: not in the source" for name in sorted(set(names) - set(source) - signature)]
+    wrong += [f"{name}: missing" for name in sorted((set(source) | signature) - set(names))]
+    for name, file in source.items():
+        if name not in names:
+            continue
+        packed, ours = package.read(name), file.read_bytes()
+        same = packed == ours or (name == "manifest.json" and packed == ours.removesuffix(b"\n"))
+        print("same     " if same else "DIFFERENT", hashlib.sha256(packed).hexdigest(), name)
+        if not same:
+            wrong.append(f"{name}: differs from the source")
+if wrong:
+    sys.exit("\n".join(wrong))
+print("made from this source")

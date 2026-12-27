@@ -94,6 +94,8 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 
 `test/desktop/run.sh` films the movement in a real browser, on a hidden desktop.
 
+`browser/check-firefox smooth-fullscreen-firefox.xpi` shows that the signed add-on is made from the source in this folder, file by file.
+
 ## Credits
 
 Zen support is by [cjung875](https://github.com/cjung875).
