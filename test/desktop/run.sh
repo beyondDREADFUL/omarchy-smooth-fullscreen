@@ -3,7 +3,7 @@
 #   test/desktop/run.sh <chromium|firefox|zen> <the browser's program> [folder for the films]
 #   PACKAGE=/full/path/to.zip   that extension, not one packed now (Firefox and Zen)
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
-#   SCALE=1.333333   the scale of its screen
+#   SCALE=1.333333   the scale of its screen        WIDE=1   the browser alone, not beside another window
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, cc and wayland-scanner.
@@ -48,5 +48,5 @@ unset DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_
 hyprctl output create headless T1 >/dev/null; sleep .4
 hyprctl eval 'hl.monitor({ output = "WAYLAND-1", disabled = true })' >/dev/null; sleep .3
 quickshell -n -p "$here/shell" >"$OUT/shell.log" 2>&1 & sleep 1.5
-foot sh -c 'cat /etc/os-release; sleep 999' >/dev/null 2>&1 & sleep .5
+[[ -n $WIDE ]] || foot sh -c 'cat /etc/os-release; sleep 999' >/dev/null 2>&1 & sleep .5
 timeout -k 2 "${MAX:-150}" dbus-run-session node "$here/movement.mjs" 2> >(grep -vE "dbus-daemon|portal|LOG\\]|ERR\\]|bus|^$" >&2)
