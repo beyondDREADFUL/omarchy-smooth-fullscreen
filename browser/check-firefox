@@ -4,8 +4,11 @@
 Every file in it must be the one browser/pack-firefox would pack from here, and nothing else may be
 in it but Mozilla's signature (META-INF). Mozilla drops the newline at the end of manifest.json;
 that is the only difference allowed. The signature itself is checked by the browser.
+
+Its sha256 must also be the one updates-firefox.json gives for its version: Firefox installs an
+update only if the download has that hash.
 """
-import hashlib, sys, zipfile
+import hashlib, json, sys, zipfile
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -29,6 +32,14 @@ with zipfile.ZipFile(sys.argv[1]) as package:
         print("same     " if same else "DIFFERENT", hashlib.sha256(packed).hexdigest(), name)
         if not same:
             wrong.append(f"{name}: differs from the source")
+    version = json.loads(package.read("manifest.json"))["version"] if "manifest.json" in names else None
+digest = "sha256:" + hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()
+addons = json.loads((here / "updates-firefox.json").read_text())["addons"].values()
+hashes = [update.get("update_hash") for addon in addons for update in addon["updates"] if update["version"] == version]
+if hashes == [digest]:
+    print("same     ", digest, "in updates-firefox.json for", version)
+else:
+    wrong.append(f"updates-firefox.json gives {hashes} for {version}, this file is {digest}")
 if wrong:
     sys.exit("\n".join(wrong))
 print("made from this source")

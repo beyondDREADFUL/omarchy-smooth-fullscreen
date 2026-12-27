@@ -1,5 +1,5 @@
 """python3 -I test/test.py: the limits of host.py, what setup may touch, and worker.mjs."""
-import json, os, socket, struct, subprocess, sys, tempfile, zipfile
+import re, json, os, socket, struct, subprocess, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UP = os.path.dirname(HERE)
@@ -85,6 +85,11 @@ ours, theirs = json.loads(read("extension/manifest.json")), json.loads(read("man
 for part in ("version", "name", "description", "permissions", "content_scripts"): assert ours[part] == theirs[part], part
 assert ours["version"] == json.load(open(UP + "/manifest.json"))["version"]
 print("ok    extension: the one for Firefox is the same but for its manifest")
+for addon in json.loads(read("updates-firefox.json"))["addons"].values():
+    for update in addon["updates"]: # a fixed release and the hash of its file: Firefox refuses any other
+        assert update["update_link"] == f"https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen/releases/download/v{update['version']}/smooth-fullscreen-firefox.xpi"
+        assert re.fullmatch("sha256:[0-9a-f]{64}", update["update_hash"])
+print("ok    updates: every version names one release and the hash of its file")
 
 subprocess.run(["rm", "-r", tmp])
 sys.exit(subprocess.run(["node", HERE + "/worker.mjs"]).returncode)
