@@ -1,5 +1,5 @@
 """python3 -I test/test.py: the limits of host.py, what setup may touch, and worker.mjs."""
-import json, os, socket, struct, subprocess, sys, tempfile
+import json, os, socket, struct, subprocess, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UP = os.path.dirname(HERE)
@@ -50,7 +50,7 @@ for folder in (home + "/.zen", config + "/mozilla/firefox", home + "/.mozilla/fi
     os.remove(ff_file()); os.rmdir(folder)
 os.makedirs(config + "/zen")
 setup(); zen = json.loads(text(ff_file()))
-gecko = json.load(open(UP + "/browser/extension-firefox/manifest.json"))["browser_specific_settings"]["gecko"]["id"]
+gecko = json.load(open(UP + "/browser/manifest-firefox.json"))["browser_specific_settings"]["gecko"]["id"]
 assert zen["name"] == "smooth_fullscreen" and zen["type"] == "stdio" and zen["path"] == UP + "/host.py" and zen["allowed_extensions"] == [gecko]
 assert os.listdir(os.path.dirname(ff_file())) == ["smooth_fullscreen.json"]
 put("chromium", json.dumps({**new, "path": "/old/host.py"})); put_ff(json.dumps({**zen, "path": "/old/host.py"}))
@@ -74,10 +74,17 @@ os.remove(ff_file()); os.symlink(tmp + "/nowhere", ff_file()); assert "left" in 
 os.remove(ff_file()); setup(); assert json.loads(text(ff_file())) == zen; setup("--remove"); assert not os.path.exists(ff_file())
 print("ok    setup: writes and removes only its own files, whole")
 
-# ---- both extension manifests share the same scripts
-for name in ("worker.js", "bridge.js", "fullscreen.js"):
-    assert open(f"{UP}/browser/extension/{name}", "rb").read() == open(f"{UP}/browser/extension-firefox/{name}", "rb").read(), name
-print("ok    extension: Chromium and Zen copies are the same")
+# ---- the extension for Firefox and Zen
+pack = tmp + "/firefox.zip"; subprocess.run([UP + "/browser/pack-firefox", pack], check=True)
+def read(path): return open(f"{UP}/browser/{path}", "rb").read()
+scripts = sorted(name for name in os.listdir(UP + "/browser/extension") if name.endswith(".js"))
+with zipfile.ZipFile(pack) as z:
+    assert sorted(z.namelist()) == sorted(["manifest.json", *scripts])
+    assert z.read("manifest.json") == read("manifest-firefox.json") and all(z.read(name) == read("extension/" + name) for name in scripts)
+ours, theirs = json.loads(read("extension/manifest.json")), json.loads(read("manifest-firefox.json"))
+for part in ("version", "name", "description", "permissions", "content_scripts"): assert ours[part] == theirs[part], part
+assert ours["version"] == json.load(open(UP + "/manifest.json"))["version"]
+print("ok    extension: the one for Firefox is the same but for its manifest")
 
 subprocess.run(["rm", "-r", tmp])
 sys.exit(subprocess.run(["node", HERE + "/worker.mjs"]).returncode)

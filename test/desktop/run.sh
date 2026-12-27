@@ -1,7 +1,7 @@
 #!/bin/bash
 # Films the movement in a real browser, on a hidden desktop of its own: nothing is seen or touched on yours.
 #   test/desktop/run.sh <chromium|firefox|zen> <the browser's program> [folder for the films]
-#   PACKAGE=/full/path/to.zip   that extension instead of the folder (Firefox and Zen)
+#   PACKAGE=/full/path/to.zip   that extension, not one packed now (Firefox and Zen)
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, cc and wayland-scanner.
@@ -9,6 +9,8 @@ set -e
 [[ $# -ge 2 ]] || { sed -n '2,8p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export KIND=$1 BROWSER=$(readlink -f "$2") PLUGIN=${here%/test/desktop} OUT=$(realpath -m "${3:-/tmp/smooth-fullscreen-films}")
+mkdir -p "$OUT"
+[[ $KIND == chromium || -n $PACKAGE ]] || { "$PLUGIN/browser/pack-firefox" "$OUT/extension.zip"; export PACKAGE=$OUT/extension.zip; }
 mkdir -p "$OUT/home/.config/$([[ $KIND == chromium ]] && echo chromium || echo zen)"
 [[ -f $OUT/clip.webm ]] || ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=60:d=20,format=yuv420p" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 400k -g 60 "$OUT/clip.webm"
 if [[ ! -x $OUT/cap ]]; then

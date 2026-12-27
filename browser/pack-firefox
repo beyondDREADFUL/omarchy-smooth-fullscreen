@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -I
+"""browser/pack-firefox <file.zip>: the extension for Firefox and Zen.
+
+The scripts of browser/extension with browser/manifest-firefox.json as their manifest. The same
+files always make the same zip, to the byte.
+"""
+import sys, zipfile
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
+files = {"manifest.json": here / "manifest-firefox.json"}
+files.update((script.name, script) for script in sorted((here / "extension").glob("*.js")))
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as pack:
+    for name, file in files.items():
+        entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+        entry.compress_type = zipfile.ZIP_DEFLATED
+        entry.external_attr = 0o644 << 16
+        pack.writestr(entry, file.read_bytes())

@@ -22,7 +22,7 @@ export async function start(kind, { profile, prefs = {}, ext = true, args = [], 
   const proc = make(process.env.BROWSER, [`--remote-debugging-port=${port}`, "--remote-allow-system-access", "--profile", profile, ...args]);
   let send; for (let i = 0; i < 100; i++) { try { send = await connect(`ws://127.0.0.1:${port}/session`); break; } catch { await sleep(200); } }
   await send("session.new", { capabilities: {} });
-  if (ext) await send("webExtension.install", { extensionData: process.env.PACKAGE ? { type: "archivePath", path: process.env.PACKAGE } : { type: "path", path: ext === true ? `${plugin}/browser/${fs.existsSync(plugin + "/browser/extension-firefox") ? "extension-firefox" : "extension"}` : ext } });
+  if (ext) await send("webExtension.install", { extensionData: { type: "archivePath", path: process.env.PACKAGE } });
   await sleep(1200); const context = (await send("browsingContext.create", { type: "tab" })).context;
   const ev = async e => { const r = await send("script.evaluate", { expression: e, target: { context }, awaitPromise: true, userActivation: false }); if (r.type === "exception") throw new Error(r.exceptionDetails.text); return r.result?.value; };
   const mouse = acts => send("input.performActions", { context, actions: [{ type: "pointer", id: "m", actions: acts }] });
