@@ -486,7 +486,7 @@
   let firstKey = null; // the key that began it
   function turn(inside) {
     want = inside;
-    if (turnable && desktop) tell({ op: inside ? "enter" : "leave", turn: true });
+    if (turnable && desktop) say({ turn: true });
   }
   const keyNow = () =>
     window.event?.type === "keydown" && window.event.key !== "Escape" ? window.event.code : null;
@@ -527,139 +527,166 @@
   };
   const plainly = (player, how) =>
     (askedFor = want) ? request.call(player, settle(how)) : exit.call(document);
+  const say = (extra) => tell({ op: want ? "enter" : "leave", ...extra });
+
+  // All that is needed to bring it back to where it is now.
+  function remember(player, video) {
+    const site = siteOf(video);
+    home = {
+      player,
+      video,
+      site,
+      at: rectOf(site),
+      style: [video.style.width, video.style.height],
+      part: partOf(player, video),
+      rect: rectOf(shape(video) ? video : site),
+      box: boxOf(video),
+      inner: [innerWidth, innerHeight],
+      dpr: devicePixelRatio,
+      shape: shape(video),
+      chain: new Set(),
+    };
+    for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement)
+      home.chain.add(at);
+  }
+  // It is on another screen since, or it is another video of another shape.
+  const changed = (video) =>
+    home.dpr !== devicePixelRatio ||
+    (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01);
+  function canMove(player, video) {
+    if (lessMotion()) return false;
+    if (want) return fits(player, video) && inSight(boxOf(video));
+    return video?.isConnected && !changed(video);
+  }
+
+  // Everything up to the first `await` happens in the press itself: the browser gives fullscreen
+  // only to that, and Twitch changes its page right after.
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
-    if (lessMotion() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) {
+    if (!canMove(player, video)) {
       home = null;
       return plainly(player, how);
     }
-    if (want) {
-      const site = siteOf(video);
-      home = {
-        player,
-        video,
-        site,
-        at: rectOf(site),
-        style: [video.style.width, video.style.height],
-        part: partOf(player, video),
-        rect: rectOf(shape(video) ? video : site),
-        box: boxOf(video),
-        inner: [innerWidth, innerHeight],
-        dpr: devicePixelRatio,
-        shape: shape(video),
-        chain: new Set(),
-      };
-      for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement)
-        home.chain.add(at);
-    } else if (
-      home.dpr !== devicePixelRatio ||
-      (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01)
-    ) {
-      // on another screen since, or another video of another shape
-      home = null;
-      return plainly(player, how);
-    }
+    if (want) remember(player, video);
     const began = performance.now();
+    const first = want;
     note("ask");
     desktop = unaware = true;
     astray = false;
-    const first = want;
-    const round = corner(video);
-    const liftFirst = want && (video.closest(".persistent-player") || hidden(video));
-    tell({ op: want ? "enter" : "leave", box: home.box, radius: round, hold: !!liftFirst });
-    veil(video);
-    if (want) pinTwitch(video);
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
     // The desktop covers the page at once, and holds the movement until this is drawn.
+    const liftFirst = !!(want && (video.closest(".persistent-player") || hidden(video)));
+    say({ box: home.box, radius: corner(video), hold: liftFirst });
+    veil(video);
+    if (want) pinTwitch(video);
     let drawn = null;
     if (liftFirst) {
       lift(video, "full", false);
-      drawn = frames(2)
-        .then(() => sleep(LAG))
-        .then(() => {
-          if (desktop) tell({ op: "move" });
-        });
+      drawn = shown().then(() => {
+        if (desktop) tell({ op: "move" });
+      });
     }
     if (!(await answer("covered", 1500))) {
       // the desktop itself gives up sooner
-      drop();
-      wipe();
-      unveil();
-      unpinTwitch();
-      if (desktop) tell({ op: "cancel" });
-      unaware = false;
-      if (!want) home = null;
+      giveUp();
       return plainly(player, how);
     }
     let refused = null;
     try {
       await drawn;
-      if (want !== first) tell({ op: want ? "enter" : "leave", turn: true });
+      if (want !== first) say({ turn: true });
       turnable = true;
       await sleep(Math.max(0, FADE - (performance.now() - began)));
-      if (lifted) moveTo(want ? "full" : "home", true);
-      else lift(video, want ? "full" : "home", true);
-      unpinTwitch();
-      note("lifted");
-      await frames(2);
-      await sleep(LAG);
-      hold();
-      tell({ op: "track" });
-      await sleep(8);
-      for (;;) {
-        while (!!full() !== want) {
-          const to = want;
-          if (lifted.getAttribute("data-sf-up") !== (to ? "full" : "home")) {
-            moveTo(to ? "full" : "home");
-            await frames(2);
-            await sleep(LAG);
-            if (want !== to) continue;
-          }
-          note("request " + to);
-          try {
-            await plainly(player, how);
-          } catch (error) {
-            refused = error;
-            want = !!full();
-            if (desktop) tell({ op: want ? "enter" : "leave", turn: true });
-            break;
-          }
-          await arrived(to);
-        }
-        if (!astray) await sleep(Math.max(0, REST - (performance.now() - began)));
-        if (!!full() !== want) continue;
-        const to = want;
-        await letGo();
-        unaware = false;
-        await settled(video, to);
-        if (want === to) break;
-        hold();
-        unaware = true;
-      }
-      turnable = false;
-      ending = true;
-      if (desktop && !astray) {
-        const locked = answer("locked", 1500);
-        tell({ op: "ready" });
-        await locked;
-      }
+      await setOff(video);
+      refused = await change(player, how, video, began);
+      await land();
     } finally {
-      // whatever has happened, the page is its own again
-      turnable = false;
-      ending = true;
-      await letGo();
-      atOnce();
-      drop();
-      unpinTwitch();
-      await frames(2);
-      wipe();
-      await frames(1);
-      unveil();
-      if (desktop) tell({ op: "clean" });
-      if (!full()) home = null;
-      note("end");
+      await putBack(); // whatever has happened, the page is its own again
     }
     if (refused) throw refused;
+  }
+  const placeNow = () => (want ? "full" : "home");
+  // What was just changed is on the screen, and in the desktop's film.
+  async function shown() {
+    await frames(2);
+    await sleep(LAG);
+  }
+  function giveUp() {
+    drop();
+    wipe();
+    unveil();
+    unpinTwitch();
+    if (desktop) tell({ op: "cancel" });
+    unaware = false;
+    if (!want) home = null;
+  }
+  // The video leaves its page, and the desktop finds it by its marker from now on.
+  async function setOff(video) {
+    if (lifted) moveTo(placeNow(), true);
+    else lift(video, placeNow(), true);
+    unpinTwitch();
+    note("lifted");
+    await shown();
+    hold();
+    tell({ op: "track" });
+    await sleep(8);
+  }
+  // Browser and website change under the cover, as often as it is turned back. Says why, if the browser refused.
+  async function change(player, how, video, began) {
+    let refused = null;
+    for (;;) {
+      while (!!full() !== want) {
+        const to = want;
+        if (lifted.getAttribute("data-sf-up") !== placeNow()) {
+          moveTo(placeNow());
+          await shown();
+          if (want !== to) continue;
+        }
+        note("request " + to);
+        try {
+          await plainly(player, how);
+        } catch (error) {
+          refused = error;
+          want = !!full();
+          if (desktop) say({ turn: true });
+          break;
+        }
+        await arrived(to);
+      }
+      if (!astray) await sleep(Math.max(0, REST - (performance.now() - began)));
+      if (!!full() !== want) continue;
+      const to = want;
+      await letGo();
+      unaware = false;
+      await settled(video, to);
+      if (want === to) return refused;
+      hold();
+      unaware = true;
+    }
+  }
+  // The desktop keeps its last picture while the video goes back into its page.
+  async function land() {
+    turnable = false;
+    ending = true;
+    if (!desktop || astray) return;
+    const locked = answer("locked", 1500);
+    tell({ op: "ready" });
+    await locked;
+  }
+  async function putBack() {
+    turnable = false;
+    ending = true;
+    await letGo();
+    atOnce();
+    drop();
+    unpinTwitch();
+    await frames(2);
+    wipe();
+    await frames(1);
+    unveil();
+    if (desktop) tell({ op: "clean" });
+    if (!full()) home = null;
+    note("end");
   }
 
   const define = (on, names, value) => {
