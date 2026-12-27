@@ -3,10 +3,11 @@
 #   test/desktop/run.sh <chromium|firefox|zen> <the browser's program> [folder for the films]
 #   PACKAGE=/full/path/to.zip   that extension, not one packed now (Firefox and Zen)
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
+#   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,8p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,9p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export KIND=$1 BROWSER=$(readlink -f "$2") PLUGIN=${here%/test/desktop} OUT=$(realpath -m "${3:-/tmp/smooth-fullscreen-films}")
 mkdir -p "$OUT"

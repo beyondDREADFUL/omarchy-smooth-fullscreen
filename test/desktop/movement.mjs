@@ -10,6 +10,15 @@ const state = async () => ({ full: await b.ev("!!document.fullscreenElement"), h
 const cases = { "in-key": [[f], true], "out-key": [[f], false], "in-button": [[button], true], "out-button": [[button], false], "in2": [[f], true], "out-esc": [[esc], false],
   "turn-in": [[f, 230, f], false], "turn-in-esc": [[f, 230, esc], false], "in3": [[f], true], "turn-out": [[f, 230, f], true], "out-esc2": [[esc], false], "in4": [[f], true], "esc-twice": [[esc, 260, esc], false] };
 if (twitch) { const c = { "tw-in": [[f], true], "tw-esc": [[esc], false], "tw-btn-in": [[button], true], "tw-btn-out": [[button], false], "tw-turn": [[f, 230, f], false], "tw-in2": [[f], true], "tw-out": [[f], false] }; for (const k in cases) delete cases[k]; Object.assign(cases, c); }
+// Asked for without a press: the browser says no, and so must we at once, not after a wait for the desktop.
+if (!process.env.ONLY && !process.env.GAPS) { await sleep(5500); console.log("unpressed", await b.ev("(async()=>{const t=performance.now(),p=document.querySelector('video').closest('.html5-video-player,.video-player__container')??document.querySelector('video').parentElement;let how='let in';try{await p.requestFullscreen()}catch(e){how=e.name}return how+' after '+Math.round(performance.now()-t)+' ms, heard '+__m.splice(0)})()")); }
+// GAPS=230,700+230: f pressed again after so many ms, and again. Every press must turn it round.
+let lost = 0;
+for (const gaps of process.env.GAPS?.split(",") ?? []) {
+  const before = await b.ev("!!document.fullscreenElement"), waits = gaps.split("+").map(Number); await b.ev("__m.splice(0)"); f(); for (const ms of waits) { await sleep(ms); f(); } await sleep(3500);
+  const s = await state(), ok = s.full === (waits.length % 2 ? before : !before) && s.left === 0; lost += !ok; console.log(ok ? "ok  " : "BAD ", "gap", gaps, before ? "from full" : "from home", s.said); await b.ev("__m.splice(0)");
+}
+if (process.env.GAPS) { console.log("bad", lost); await b.close(); process.exit(lost ? 1 : 0); }
 const only = process.env.ONLY?.split(","); let bad = 0;
 for (const [name, [steps, want]] of Object.entries(cases)) { if (only && !only.includes(name)) continue; if (/button|btn/.test(name)) await wake(); const r = await rec(`${name}`, 1.6, steps); await sleep(1300); const s = await state(), ok = s.full === want && (s.hypr !== "0") === want && s.left === 0 && /done/.test(s.said) && !/no/.test(s.said); bad += !ok;
   console.log(ok ? "ok  " : "BAD ", name, JSON.stringify(s), r); if (s.full !== want) { key("f"); await sleep(2500); await b.ev("__m.splice(0)"); } }

@@ -40,10 +40,21 @@
   let pixels = null; // the screen's size, from the desktop
   let desktop = false; // the desktop is with us
   let astray = false; // the window came back in another place: no use in waiting
+  // Ask for the answer before the question: a "no" may come at once.
+  // Only time in which the page is awake counts: a busy one hears late what was said in time.
   const answer = (op, ms) =>
     new Promise((done) => {
-      waits.set(op, done);
-      setTimeout(done, ms, false);
+      const stop = performance.now() + 3 * ms;
+      let left = ms;
+      const tick = setInterval(() => {
+        left -= 50;
+        if (left <= 0 || performance.now() > stop) end(false);
+      }, 50);
+      const end = (yes) => {
+        clearInterval(tick);
+        done(yes);
+      };
+      waits.set(op, end);
     });
   document.addEventListener(TOLD, (event) => {
     const { op, px } = JSON.parse(event.detail);
@@ -576,6 +587,7 @@
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
     // The desktop covers the page at once, and holds the movement until this is drawn.
     const liftFirst = !!(want && (video.closest(".persistent-player") || hidden(video)));
+    const covered = answer("covered", 1500);
     say({ box: home.box, radius: corner(video), hold: liftFirst });
     veil(video);
     if (want) pinTwitch(video);
@@ -586,7 +598,7 @@
         if (desktop) tell({ op: "move" });
       });
     }
-    if (!(await answer("covered", 1500))) {
+    if (!(await covered)) {
       // the desktop itself gives up sooner
       giveUp();
       return plainly(player, how);
