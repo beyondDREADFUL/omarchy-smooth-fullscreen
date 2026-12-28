@@ -378,7 +378,7 @@
     if (!mine) return false;
     const { video } = mine;
     const has = mine.kept.filter((one) => one.at);
-    if (has.length < 4 || video.paused || video.seeking) return note(`no copy ${has.length} ${video.paused} ${video.seeking}`), hush(), false;
+    if (has.length < 3 || video.paused || video.seeking) return note(`no copy ${has.length} ${video.paused} ${video.seeking}`), hush(), false;
     const show = document.createElement("canvas");
     const b = picture(video);
     const r = rectOf(video);
@@ -394,7 +394,8 @@
       const at = now - BEHIND * (1 - Math.max(0, past - STAY) / CATCH);
       let best = null;
       for (const one of mine.kept) if (one.at && one.at <= at && (!best || one.at > best.at)) best = one;
-      if (best && best.at !== last) {
+      best ??= has.reduce((a, b) => (a.at < b.at ? a : b)); // none is that old: the oldest, never an empty one
+      if (best.at !== last) {
         pen.drawImage(best.canvas, 0, 0, show.width, show.height);
         last = best.at;
       }
