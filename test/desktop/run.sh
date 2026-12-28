@@ -6,11 +6,12 @@
 #   ONLY=in-key,out-esc   only these cases        URL=https://www.twitch.tv/...   a live channel instead of YouTube
 #   SCALE=1.333333   the scale of its screen        WIDE=1   the browser alone, not beside another window
 #   MASKED=1   Firefox and Zen: the browser hides the size of the screen from websites
+#   ZOOM=1.25   Chromium: the page zoomed in            STEPS=1   a clip that shows how far behind the picture runs
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, ss, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,13p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Everything that is run or trusted is made anew in WORK, which only this user can enter. OUT gets the films and logs, and nothing is ever run from it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/smooth-fullscreen-work.XXXXXXXX")
@@ -21,7 +22,11 @@ export KIND=$1 BROWSER=$(readlink -f "$2") PLUGIN=${here%/test/desktop} WORK OUT
 echo "films and logs: $OUT"
 [[ $KIND == chromium || -n $PACKAGE ]] || { "$PLUGIN/browser/pack-firefox" "$WORK/extension.zip"; export PACKAGE=$WORK/extension.zip; }
 mkdir -p "$WORK/home/.config/$([[ $KIND == chromium ]] && echo chromium || echo zen)"
-ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=60:d=20,format=yuv420p" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 400k -g 60 "$WORK/clip.webm"
+if [[ -n $STEPS ]]; then # each picture a grey of its own, 30 of them, so that a film shows which one is seen: see steps.py
+  ffmpeg -v error -f lavfi -i "color=black:s=320x180:r=60:d=20,format=yuv420p,geq=lum='16+7*mod(N,30)':cb=128:cr=128" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 12 -b:v 0 -g 60 "$WORK/clip.webm"
+else
+  ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=60:d=20,format=yuv420p" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 400k -g 60 "$WORK/clip.webm"
+fi
 wayland-scanner client-header "$here/wlr-screencopy-unstable-v1.xml" "$WORK/sc.h"
 wayland-scanner private-code "$here/wlr-screencopy-unstable-v1.xml" "$WORK/sc.c"
 cc -O2 -w -I"$WORK" -o "$WORK/cap" "$here/cap.c" "$WORK/sc.c" -lwayland-client

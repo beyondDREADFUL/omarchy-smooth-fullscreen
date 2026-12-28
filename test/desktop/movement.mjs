@@ -4,6 +4,8 @@ import { start, video, key, sleep, sh, rec, focus } from "./browser.mjs"; const 
 const b = await start(kind, process.env.MASKED ? { prefs: { "privacy.resistFingerprinting": true } } : {}); await video(b, process.env.URL); console.log(kind, sh("hyprctl clients -j | jq -c '.[]|[.class,.pid,.at,.size]'"));
 await b.ev("void(window.__size=0,document.addEventListener('smooth-fullscreen-desk',e=>{if(/\\d/.test(e.detail))__size++}))");
 console.log("page", await b.ev("[screen.width,screen.height,devicePixelRatio,innerWidth,innerHeight,window.mozInnerScreenX,window.mozInnerScreenY,document.hasFocus(),navigator.userActivation?.isActive].join()"));
+if (process.env.PROBE) { console.log("probe", await b.ev(process.env.PROBE)); await b.close(); process.exit(0); }
+console.log("clip", await b.ev("document.querySelector('video').src.slice(0,30)+' '+document.querySelector('video').videoWidth"));
 const twitch = /twitch/.test(process.env.URL ?? ""), sel = twitch ? '[data-a-target=player-fullscreen-button]' : '.ytp-fullscreen-button';
 const button = async () => { const r = JSON.parse(await b.ev(`(r=>JSON.stringify([r.x+r.width/2,r.y+r.height/2]))(document.querySelector('${sel}').getBoundingClientRect())`)); const over = await b.ev(`(e=>e?.closest('${sel}')?'':e?e.tagName+' '+(e.className?.baseVal??e.className)+' '+(e.textContent??'').slice(0,60):'nothing')(document.elementFromPoint(${r}))`); if (over) console.log("Error: over the button lies", over); await b.click(...r); };
 const wake = async () => { await b.move(300, 200); await sleep(100); await b.move(320, 220); await sleep(300); };
