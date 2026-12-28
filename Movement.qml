@@ -34,6 +34,8 @@ Item {
     property bool isFull: false
     property bool fromFull: false
     property bool turned: false
+    property bool echo: false   // the page goes on just as far behind as the film is: see fullscreen.js
+    property bool through: false // landed: what is below is seen as soon as the marker goes
     property bool held: false   // covered, but the video is not free of its page yet
     property var ask: null
     property var win: null
@@ -153,7 +155,7 @@ Item {
             big = grow;
             held = m.hold === true;
             fromFull = isFull = !grow;
-            ready = landing = shown = over = turned = false;
+            ready = landing = shown = over = turned = through = echo = false;
             gone = lift = 0;
             corners = 1;
             win = null;
@@ -184,6 +186,8 @@ Item {
             held = false;
         } else if (m.op === "track")
             fallback = -1;
+        else if (m.op === "echo")
+            echo = true;
         else if (m.op === "ready") {
             ready = true;
             settle();
@@ -532,7 +536,11 @@ Item {
         if (!busy || over || !shown || held || !ready || landing || run.running || shade.running)
             return;
         landing = true;
-        fallback = big ? 2 : 0;
+        if (echo) {
+            through = true;
+            say("clear");
+        } else
+            fallback = big ? 2 : 0;
         say("locked");
     }
 
@@ -717,13 +725,13 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 color: "black"
-                visible: root.lift === 0 && !root.covering
+                visible: root.lift === 0 && !root.covering && !root.through
             }
             ScreencopyView {
                 id: page
                 anchors.fill: parent
                 paintCursor: false
-                visible: root.dark < 1 && root.lift < 1
+                visible: root.dark < 1 && root.lift < 1 && !root.through
                 opacity: (1 - root.dark) * (1 - root.lift)
                 scale: 1 - root.depth * root.t
                 onHasContentChanged: {
@@ -734,7 +742,7 @@ Item {
                 }
             }
             ShaderEffectSource {
-                visible: root.lift > 0
+                visible: root.lift > 0 && !root.through
                 x: root.homeWin.x
                 y: root.homeWin.y
                 width: root.homeWin.width
@@ -744,7 +752,7 @@ Item {
             }
             RectangularShadow {
                 anchors.fill: part
-                visible: root.shown && root.t > 0 && root.dark < 1
+                visible: root.shown && root.t > 0 && root.dark < 1 && !root.through
                 radius: vid.radius
                 blur: 60
                 offset.y: 14
@@ -816,7 +824,7 @@ Item {
     }
 
     component Pick: ShaderEffect {
-        blending: radius > 0 || !root.shown
+        blending: radius > 0 || !root.shown || root.through
         property real radius: 0
         property size size: Qt.size(width, height)
         property var filmA: root.busy ? filmed : null
@@ -826,7 +834,7 @@ Item {
         property var before: root.busy ? kept : null
         property bool still: false // only the picture before
         property real cell: 4 * (root.homeView ? root.homeView.dpr : 1)
-        property real fallback: root.fallback
+        property real fallback: root.through ? -2 : root.fallback
         // of each film, or nothing while it has none
         function sizeOf(film) {
             const on = root.busy && !still && film.hasContent;

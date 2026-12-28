@@ -8,12 +8,13 @@
 #   MASKED=1   Firefox and Zen: the browser hides the size of the screen from websites
 #   ZOOM=1.25   Chromium: the page zoomed in            STEPS=1   a clip that shows how far behind the picture runs
 #   SPEED=calm   or fast: the setting
+#   STILL=1   a clip that stands still: shows a change of colour or sharpness
 #   SCROLL=200   the page scrolled, the video partly out of sight; -500: the video so far down
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, ss, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,15p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,16p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Everything that is run or trusted is made anew in WORK, which only this user can enter. OUT gets the films and logs, and nothing is ever run from it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/smooth-fullscreen-work.XXXXXXXX")
@@ -26,8 +27,10 @@ echo "films and logs: $OUT"
 mkdir -p "$WORK/home/.config/omarchy"
 printf '{"version": 1, "plugins": [{"id": "io.github.beyonddreadful.smooth-fullscreen", "speed": "%s"}]}\n' "${SPEED:-normal}" >"$WORK/home/.config/omarchy/shell.json"
 mkdir -p "$WORK/home/.config/$([[ $KIND == chromium ]] && echo chromium || echo zen)"
-if [[ -n $STEPS ]]; then # each picture a grey of its own, 30 of them, so that a film shows which one is seen: see steps.py
-  ffmpeg -v error -f lavfi -i "color=black:s=320x180:r=60:d=20,format=yuv420p,geq=lum='16+7*mod(N,30)':cb=128:cr=128" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 12 -b:v 0 -g 60 "$WORK/clip.webm"
+if [[ -n $STILL ]]; then # one detailed picture for good: whatever changes in the film is our doing, see still.py
+  ffmpeg -v error -f lavfi -i "testsrc2=s=1920x1080:r=60:d=1,format=yuv420p,trim=end_frame=1,loop=600:1:0" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 12 -b:v 0 "$WORK/clip.webm"
+elif [[ -n $STEPS ]]; then # each picture a grey of its own, 30 of them, so that a film shows which one is seen: see steps.py
+  ffmpeg -v error -f lavfi -i "color=black:s=64x36:r=60:d=20,format=yuv420p,geq=lum='16+7*mod(N,30)':cb=128:cr=128,scale=1920:1080" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 12 -b:v 0 -g 60 "$WORK/clip.webm"
 else
   ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=60:d=20,format=yuv420p" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 400k -g 60 "$WORK/clip.webm"
 fi

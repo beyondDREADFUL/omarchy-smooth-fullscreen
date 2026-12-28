@@ -39,6 +39,7 @@
 
   const waits = new Map(); // what the desktop is to say next
   let desktop = false; // the desktop is with us
+  let clear = false; // it lets through what is below it when the marker goes
   let rest = REST.normal; // the desktop says how fast it moves
   let astray = false; // the window came back in another place: no use in waiting
   // Ask for the answer before the question: a "no" may come at once.
@@ -63,6 +64,7 @@
       desktop = false;
       for (const done of waits.values()) done(false);
     } else if (op === "moved") astray = true;
+    else if (op === "clear") clear = true;
     else if (Object.hasOwn(REST, op)) rest = REST[op];
     else waits.get(op)?.(true);
   });
@@ -327,6 +329,83 @@
     if (document.adoptedStyleSheets.includes(pinSheet))
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== pinSheet);
   };
+
+  // ---- The desktop's film is a little behind the video. When it goes, the page itself shows the
+  // video just as far behind, in a copy of its last pictures, and catches up in the next moment.
+  const BEHIND = 31; // ms, and what the copy itself is behind: together as much as the film
+  const STAY = 130; // ms until the desktop is surely gone
+  const CATCH = 500; // ms in which it catches up then
+  let echo = null;
+  let slow = "mozInnerScreenX" in window; // Firefox and Zen take 15 to 40 ms for one copy: there the video skips a little instead
+  function listen(video) {
+    if (slow || echo || !video.requestVideoFrameCallback || video.mediaKeys || video.paused) return;
+    const b = picture(video);
+    // Never larger than it is shown: a 4K video would take a lot of memory.
+    const part = Math.min(1, (b.width * devicePixelRatio) / video.videoWidth || 1);
+    const size = [Math.round(video.videoWidth * part), Math.round(video.videoHeight * part)];
+    const kept = Array.from({ length: 8 }, () => ({ at: 0, canvas: document.createElement("canvas") }));
+    echo = { video, kept, next: 0, show: null, ask: 0 };
+    const mine = echo;
+    const one = (now) => {
+      if (echo !== mine) return;
+      const to = kept[mine.next++ % kept.length];
+      try {
+        const start = performance.now();
+        if (!to.pen) {
+          [to.canvas.width, to.canvas.height] = size;
+          to.pen = to.canvas.getContext("2d", { alpha: false });
+        }
+        to.pen.drawImage(video, 0, 0, ...size);
+        mine.late = performance.now() - start > 8 ? (mine.late ?? 0) + 1 : 0;
+        if (mine.late > 2) return (slow = true), hush();
+        to.at = now;
+      } catch {
+        return hush();
+      }
+      mine.ask = video.requestVideoFrameCallback(one);
+    };
+    mine.ask = video.requestVideoFrameCallback(one);
+  }
+  function hush() {
+    if (!echo) return;
+    echo.video.cancelVideoFrameCallback(echo.ask);
+    echo.show?.remove();
+    for (const { canvas } of echo.kept) canvas.width = canvas.height = 0;
+    echo = null;
+  }
+  function speak() {
+    const mine = echo;
+    if (!mine) return false;
+    const { video } = mine;
+    const has = mine.kept.filter((one) => one.at);
+    if (has.length < 4 || video.paused || video.seeking) return note(`no copy ${has.length} ${video.paused} ${video.seeking}`), hush(), false;
+    const show = document.createElement("canvas");
+    const b = picture(video);
+    const r = rectOf(video);
+    [show.width, show.height] = [mine.kept[0].canvas.width, mine.kept[0].canvas.height];
+    show.style.cssText = `position:absolute;pointer-events:none;left:${video.offsetLeft + b.x - r.x}px;top:${video.offsetTop + b.y - r.y}px;width:${b.width}px;height:${b.height}px`;
+    const pen = show.getContext("2d", { alpha: false });
+    const began = performance.now();
+    let last = null;
+    const draw = (now) => {
+      if (echo !== mine) return;
+      const past = now - began;
+      if (past > STAY + CATCH || video.paused || video.seeking || !video.isConnected) return note(`copy over ${Math.round(past)}`), hush();
+      const at = now - BEHIND * (1 - Math.max(0, past - STAY) / CATCH);
+      let best = null;
+      for (const one of mine.kept) if (one.at && one.at <= at && (!best || one.at > best.at)) best = one;
+      if (best && best.at !== last) {
+        pen.drawImage(best.canvas, 0, 0, show.width, show.height);
+        last = best.at;
+      }
+      nextFrame(draw);
+    };
+    draw(began);
+    mine.show = show;
+    video.after(show);
+    note("copy");
+    return true;
+  }
 
   // ---- Where things are.
   // The picture itself, without the bars beside it.
@@ -642,6 +721,7 @@
     const began = performance.now();
     const first = want;
     note("ask");
+    hush();
     desktop = unaware = true;
     astray = false;
     rest = REST.normal;
@@ -734,6 +814,7 @@
           break;
         }
         await arrived(to);
+        listen(video);
       }
       if (!astray) await sleep(Math.max(0, rest - (performance.now() - began)));
       if (!!full() !== want) continue;
@@ -753,6 +834,8 @@
     ending = true;
     if (!desktop || astray) return;
     const locked = answer("locked", 1500);
+    clear = false;
+    if (echo && !(home.cut && !want)) tell({ op: "echo" });
     tell({ op: "ready" });
     await locked;
   }
@@ -764,9 +847,13 @@
     drop();
     unpinTwitch();
     await frames(2);
+    // The desktop lets through what is below it from the first picture on that has no marker: this one.
+    const spoken = clear && desktop && !astray && speak();
+    if (!spoken) hush();
     wipe();
     await frames(1);
     unveil();
+    if (spoken) await sleep(STAY - 20);
     if (desktop) tell({ op: "clean" });
     if (!full()) home = null;
     note("end");

@@ -5,7 +5,7 @@
   const api = globalThis.browser ?? globalThis.chrome;
   const ASK = "smooth-fullscreen-page";
   const TOLD = "smooth-fullscreen-desk";
-  const OPS = ["enter", "leave", "away", "cancel", "move", "track", "ready", "clean"];
+  const OPS = ["enter", "leave", "away", "cancel", "move", "track", "echo", "ready", "clean"];
   let port = null;
   // Only what has happened: the page is not told what else the desktop says, like the size of the
   // screen, which the browser may hide from it.

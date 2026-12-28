@@ -12,11 +12,11 @@ layout(location = 1) in vec2 qt_MultiTexCoord0;
 layout(location = 0) out vec2 at_;
 layout(location = 1) flat out vec4 place; // of the video in the film, in its pixels
 layout(location = 2) flat out vec2 grown; // how much that film is stretched
-layout(location = 3) flat out float film; // which: 0, 1, 2; -1: the picture before
+layout(location = 3) flat out float film; // which: 0, 1, 2; -1: the picture before; -2: none
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix; float qt_Opacity;
     float cell;     // one square of the marker, in the film's pixels
-    float fallback; // place to use without a marker: 0, 1, 2; -1: none
+    float fallback; // place to use without a marker: 0, 1, 2; -1: none; -2: from then on nothing is drawn
     vec2 sizeA; vec2 sizeB; vec2 sizeC; // of the films
     vec2 homeSize; vec2 fullSize; // of the window, in the film's pixels
     vec4 r0; vec4 r1; vec4 r2; vec4 rHome; vec4 rSeen;
@@ -43,6 +43,11 @@ void find(sampler2D film, vec2 size, out vec4 r, out vec2 k) {
 void main() {
     gl_Position = qt_Matrix * qt_Vertex; at_ = qt_MultiTexCoord0;
     int one = int(turn + .5); film = -1.; place = vec4(0); grown = vec2(1);
+    if (fallback < -1.5) { // landed: only the one whose turn it is counts
+        vec4 r; vec2 k; if (one == 0) find(filmA, sizeA, r, k); else if (one == 1) find(filmB, sizeB, r, k); else find(filmC, sizeC, r, k);
+        if (r.z >= 1.) { place = r; grown = k; film = float(one); } else film = -2.;
+        return;
+    }
     for (int n = 0; n < 3; n++) { // not to be seen in it: then the one after, or before
         int i = (one + n) % 3; vec4 r; vec2 k;
         if (i == 0) find(filmA, sizeA, r, k); else if (i == 1) find(filmB, sizeB, r, k); else find(filmC, sizeC, r, k);

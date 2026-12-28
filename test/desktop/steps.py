@@ -11,4 +11,6 @@ for t, v in zip(T, raw):
     seen = n if last is None else seen + (n - last + 15) % 30 - 15 # it may go back too
     last = n; off.append(seen * 1000 / 60 - (t - T[0]))
 before = sorted(o for t, o in zip(T, off) if t < K)[:]; zero = before[len(before) // 2] if before else 0
-print(name.split("/")[-1], " ".join(f"{t - K:.0f}:{o - zero:+.0f}" for t, o in zip(T, off) if -40 < t - K < 1100))
+print(name.split("/")[-1], " ".join(f"{t - K:.0f}:{o - zero:+.0f}" for t, o in zip(T, off) if -40 < t - K < 2200))
+jumps = [(b - a, t - K) for a, b, t in zip(off, off[1:], T[1:]) if t - K > 550] # what is more than the clock's own unevenness
+print("   largest ahead", "%+.0f at %.0f" % max(jumps), " largest back", "%+.0f at %.0f" % min(jumps), " ahead in all", round(sum(j for j, _ in jumps if j > 25)))

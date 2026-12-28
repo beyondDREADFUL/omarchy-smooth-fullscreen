@@ -26,8 +26,11 @@ for (const gaps of process.env.GAPS?.split(",") ?? []) {
   const s = await state(), ok = s.full === (waits.length % 2 ? before : !before) && s.left === 0 && /done/.test(s.said); lost += !ok; console.log(ok ? "ok  " : "BAD ", "gap", gaps, before ? "from full" : "from home", s.said); await b.ev("__m.splice(0)");
 }
 if (process.env.GAPS) { console.log("bad", lost); await b.close(); process.exit(lost ? 1 : 0); }
+if (process.env.PLAIN) await b.ev('void(delete HTMLVideoElement.prototype.requestVideoFrameCallback)');
+if (process.env.STEPS) for (const n of [5, 6, 7]) Object.assign(cases, { ['in' + n]: [[f], true], ['out' + n]: [[f], false] });
+if (process.env.STEPS) await b.ev('void(window.__log=[])');
 const only = process.env.ONLY?.split(","); let bad = 0;
-for (const [name, [steps, want]] of Object.entries(cases)) { if (only && !only.includes(name)) continue; if (/button|btn/.test(name)) await wake(); const r = await rec(`${name}`, 1.6, steps); await sleep(1300); const s = await state(), ok = s.full === want && (s.hypr !== "0") === want && s.left === 0 && (process.env.MASKED ? /no/.test(s.said) : /done/.test(s.said) && !/no/.test(s.said)); bad += !ok;
-  console.log(ok ? "ok  " : "BAD ", name, JSON.stringify(s), r, scroll ? await b.ev(rect) : ""); if (s.full !== want) { key("f"); await sleep(2500); await b.ev("__m.splice(0)"); } }
+for (const [name, [steps, want]] of Object.entries(cases)) { if (only && !only.includes(name)) continue; if (/button|btn/.test(name)) await wake(); const r = await rec(`${name}`, Number(process.env.LEN ?? 1.6), steps); await sleep(1300); const s = await state(), ok = s.full === want && (s.hypr !== "0") === want && s.left === 0 && (process.env.MASKED ? /no/.test(s.said) : /done/.test(s.said) && !/no/.test(s.said)); bad += !ok;
+  console.log(ok ? "ok  " : "BAD ", name, JSON.stringify(s), r, scroll ? await b.ev(rect) : ""); if (process.env.STEPS) console.log(' page', await b.ev(`(l=>l.map(([t,w])=>w+' '+(t-l[0][0])).join(', '))(__log.splice(0))`)); if (s.full !== want) { key("f"); await sleep(2500); await b.ev("__m.splice(0)"); } }
 const told = await b.ev("__size"); if (told) { bad++; console.log("BAD  the page was told the size of the screen", told, "times"); }
 console.log("bad", bad, "covered after ms", await b.ev("__t.join()")); await b.close(); process.exit(bad ? 1 : 0);

@@ -42,6 +42,16 @@ omarchy plugin add https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen.g
 
 **3. Reload your YouTube and Twitch tabs**, then press <kbd>F</kbd>.
 
+### Speed
+
+It moves at a normal speed. To make it calmer or faster:
+
+```sh
+omarchy-shell smooth-fullscreen speed calm
+```
+
+`calm`, `normal` or `fast`. It is saved as `"speed"` on the plugin's own line in `~/.config/omarchy/shell.json`.
+
 ### Update
 
 ```sh
@@ -72,7 +82,7 @@ A browser can't animate its own window, and a desktop doesn't know where a video
 
 1. **The extension lifts the real `<video>`** into the browser's top layer, above its page, and puts a tiny three-colour marker in its corner.
 2. **The plugin films the browser's window live.** A shader finds the marker in every frame and cuts the video out.
-3. **The plugin draws that live picture moving**, above everything, for 0.3 seconds. Underneath, the browser and the website switch to their new size, out of sight.
+3. **The plugin draws that live picture moving**, above everything, for 0.3 seconds, or as you set it. Underneath, the browser and the website switch to their new size, out of sight.
 4. **The cover goes**, and the real video is already in the same place.
 
 One screen capture in Quickshell delivers only every other frame, so three take turns. That gives the full 60 frames a second.
@@ -81,12 +91,13 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 
 - It works on youtube.com and twitch.tv only, not on their players inside other websites.
 - In Zen and Firefox, `Escape` leaves fullscreen with the same animation. The extension asks for `keyboardLock: "browser"` (Gecko 151+) so the page receives the key and can animate it. Holding `Escape` for 1.5 seconds remains the browser's forced exit; on older versions `Escape` leaves directly. If you have turned on `privacy.resistFingerprinting`, videos go to fullscreen the plain way.
-- Some videos go to fullscreen the plain way: a Twitch channel that is offline, a video partly scrolled out of the window, or one that moved to another screen since it went in. So does everything if you have "reduce motion" on.
-- The picture runs about 0.07 seconds behind while it moves, so the video skips that much once, when it lands.
+- Some videos go to fullscreen the plain way: a Twitch channel that is offline, a video that is almost all scrolled out of the window or too large for it, or one that moved to another screen since it went in. So does everything if you have "reduce motion" on.
+- The picture runs about 0.07 seconds behind while it moves. In Chromium-based browsers it catches up little by little after landing. In Zen and Firefox, and on a computer that is too busy for that, the video skips that much once.
+- A video that is partly scrolled out of the window starts to move about 0.1 seconds later than others.
 - On Twitch, the player's buttons can linger for a moment on the way in.
 - Tested on one laptop with Intel graphics and an external screen, both at 60 Hz, in Helium, Chromium and Chrome, and in Zen 1.28b and Firefox 162 on a test desktop. Reports from other hardware and browsers are welcome.
 
-**Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only the window of the browser that asked, only while that window and that tab are in front, only after you pressed something in it, and the film goes nowhere but the screen. It tells your own desktop where the video is on the screen, through a local socket.
+**Privacy.** The extension runs only on those two sites and sends nothing to the internet. The plugin films only the window of the browser that asked, only while that window and that tab are in front, only after you pressed something in it, and the film goes nowhere but the screen. For the moment after landing the extension keeps the last few pictures of the video in the page's own memory, and then lets them go. It tells your own desktop where the video is on the screen, through a local socket.
 
 **What it changes.** When the shell starts, [`setup`](setup) writes one small file for each of those browsers that you have, `NativeMessagingHosts/smooth_fullscreen.json` for Chromium-based browsers and `~/.mozilla/native-messaging-hosts/smooth_fullscreen.json` for Zen and Firefox, so the extension can reach the desktop. A link, or a file of that name that belongs to something else, is left alone. It also tells the running Hyprland to show the plugin's cover without a fade, and to skip the window animation of the one window being moved, while it moves. Your Hyprland files are not touched.
 

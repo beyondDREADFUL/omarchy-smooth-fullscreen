@@ -19,6 +19,7 @@ layout(binding = 3) uniform sampler2D filmB;
 layout(binding = 4) uniform sampler2D filmC;
 layout(binding = 2) uniform sampler2D before;
 void main() {
+    if (film < -1.5) { fragColor = vec4(0); return; }
     vec4 c;
     if (film < -.5) c = vec4(texture(before, at_).rgb, 1);
     else {
