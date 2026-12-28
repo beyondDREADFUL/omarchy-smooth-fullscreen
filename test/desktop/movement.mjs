@@ -6,6 +6,9 @@ await b.ev("void(window.__size=0,document.addEventListener('smooth-fullscreen-de
 console.log("page", await b.ev("[screen.width,screen.height,devicePixelRatio,innerWidth,innerHeight,window.mozInnerScreenX,window.mozInnerScreenY,document.hasFocus(),navigator.userActivation?.isActive].join()"));
 if (process.env.PROBE) { console.log("probe", await b.ev(process.env.PROBE)); await b.close(); process.exit(0); }
 console.log("clip", await b.ev("document.querySelector('video').src.slice(0,30)+' '+document.querySelector('video').videoWidth"));
+// SCROLL=200: the page scrolled down so far, the video partly out of sight. SCROLL=-500: the video so far down.
+const scroll = Number(process.env.SCROLL ?? 0), rect = "(r=>[scrollY,...[r.x,r.y,r.width,r.height].map(Math.round)].join())(document.querySelector('video').getBoundingClientRect())";
+if (scroll) { await b.ev(scroll > 0 ? `scrollTo(0,${scroll})` : `void(document.querySelector('#page-manager').style.paddingTop='${-scroll}px')`); await sleep(700); console.log("scroll and video", await b.ev(rect), "of", await b.ev("[innerWidth,innerHeight].join()")); }
 const twitch = /twitch/.test(process.env.URL ?? ""), sel = twitch ? '[data-a-target=player-fullscreen-button]' : '.ytp-fullscreen-button';
 const button = async () => { const r = JSON.parse(await b.ev(`(r=>JSON.stringify([r.x+r.width/2,r.y+r.height/2]))(document.querySelector('${sel}').getBoundingClientRect())`)); const over = await b.ev(`(e=>e?.closest('${sel}')?'':e?e.tagName+' '+(e.className?.baseVal??e.className)+' '+(e.textContent??'').slice(0,60):'nothing')(document.elementFromPoint(${r}))`); if (over) console.log("Error: over the button lies", over); await b.click(...r); };
 const wake = async () => { await b.move(300, 200); await sleep(100); await b.move(320, 220); await sleep(300); };
@@ -25,6 +28,6 @@ for (const gaps of process.env.GAPS?.split(",") ?? []) {
 if (process.env.GAPS) { console.log("bad", lost); await b.close(); process.exit(lost ? 1 : 0); }
 const only = process.env.ONLY?.split(","); let bad = 0;
 for (const [name, [steps, want]] of Object.entries(cases)) { if (only && !only.includes(name)) continue; if (/button|btn/.test(name)) await wake(); const r = await rec(`${name}`, 1.6, steps); await sleep(1300); const s = await state(), ok = s.full === want && (s.hypr !== "0") === want && s.left === 0 && (process.env.MASKED ? /no/.test(s.said) : /done/.test(s.said) && !/no/.test(s.said)); bad += !ok;
-  console.log(ok ? "ok  " : "BAD ", name, JSON.stringify(s), r); if (s.full !== want) { key("f"); await sleep(2500); await b.ev("__m.splice(0)"); } }
+  console.log(ok ? "ok  " : "BAD ", name, JSON.stringify(s), r, scroll ? await b.ev(rect) : ""); if (s.full !== want) { key("f"); await sleep(2500); await b.ev("__m.splice(0)"); } }
 const told = await b.ev("__size"); if (told) { bad++; console.log("BAD  the page was told the size of the screen", told, "times"); }
 console.log("bad", bad, "covered after ms", await b.ev("__t.join()")); await b.close(); process.exit(bad ? 1 : 0);

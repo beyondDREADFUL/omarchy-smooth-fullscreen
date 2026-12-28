@@ -44,6 +44,11 @@ Item {
     property vector4d r0
     property vector4d r1
     property vector4d r2   // where it can be in the film, in pixels
+    property vector4d rHome // and where it is at home, without a marker: elsewhere than r0 if it is cut
+    property vector4d rSeen // what is to be seen of it there
+    // A video that is partly scrolled away: what is missing at home on each side, as a part of it.
+    property bool cut: false
+    property vector4d missing: Qt.vector4d(0, 0, 0, 0) // left, top, right, bottom
     property real fallback: -1
     property real radius: 0
     property real t: 0
@@ -75,6 +80,24 @@ Item {
     function sound(m) {
         const numbers = [m.box?.x, m.box?.y, m.box?.width, m.box?.height, m.inner?.[0], m.inner?.[1], m.dpr];
         return numbers.every(n => Number.isFinite(n) && Math.abs(n) < 1e5) && m.dpr > 0;
+    }
+
+    // All of it is in the page's part of the window. A player in a frame of the page may be
+    // scrolled out of it: nothing to film there.
+    function inside(m, r) {
+        const [wide, high] = m.inner;
+        return r.x > -2 && r.x + r.width < wide + 2 && r.y > -2 && r.y + r.height < high + 2;
+    }
+
+    // Part of it is there, and there is room to lift all of it.
+    function soundCut(m) {
+        const s = m.seen, b = m.box, l = m.lift;
+        if (![s?.x, s?.y, s?.width, s?.height, l?.x, l?.y].every(n => Number.isFinite(n) && Math.abs(n) < 1e5))
+            return false;
+        return s.width > 20 && s.height > 20 && inside(m, s)
+            && inside(m, { x: l.x, y: l.y, width: b.width, height: b.height })
+            && s.x > b.x - 2 && s.y > b.y - 2
+            && s.x + s.width < b.x + b.width + 2 && s.y + s.height < b.y + b.height + 2;
     }
 
     function log(what) {
@@ -123,11 +146,7 @@ Item {
                 return answer(from, "no");
             if (!(m.box.width > 20 && m.box.height > 20) || (!grow && !homeView))
                 return answer(from, "no");
-            // A player in a frame of the page may be scrolled out of the window: nothing to film there.
-            const [wide, high] = m.inner;
-            const across = m.box.x > -2 && m.box.x + m.box.width < wide + 2;
-            const down = m.box.y > -2 && m.box.y + m.box.height < high + 2;
-            if (grow && !(across && down))
+            if (grow && !(m.seen ? soundCut(m) : inside(m, m.box)))
                 return answer(from, "no");
             client = from;
             ask = m;
@@ -290,15 +309,23 @@ Item {
         // protect one from being recognised.
         if (top < -4 || side + pageWidth > winWidth + 4 || top + pageHeight > winHeight + 4)
             return false;
-        r0 = Qt.vector4d(side + box.x * dpr, top + box.y * dpr, box.width * dpr, box.height * dpr);
-        r1 = Qt.vector4d(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+        cut = !!ask.seen;
+        const up = cut ? ask.lift : box;
+        const seen = cut ? ask.seen : box;
+        const inFilm = r => Qt.vector4d(side + r.x * dpr, top + r.y * dpr, r.width * dpr, r.height * dpr);
+        r0 = Qt.vector4d(side + up.x * dpr, top + up.y * dpr, box.width * dpr, box.height * dpr);
+        r1 = Qt.vector4d(up.x * dpr, up.y * dpr, box.width * dpr, box.height * dpr);
+        rHome = inFilm(box);
+        rSeen = inFilm(seen);
+        missing = Qt.vector4d((seen.x - box.x) / box.width, (seen.y - box.y) / box.height,
+            1 - (seen.x + seen.width - box.x) / box.width, 1 - (seen.y + seen.height - box.y) / box.height);
         const wide = panel.width * sc;
         const high = panel.height * sc;
         const grown = Math.min(wide / box.width, high / box.height);
         const fullWidth = box.width * grown;
         const fullHeight = box.height * grown;
         r2 = Qt.vector4d((wide - fullWidth) / 2, (high - fullHeight) / 2, fullWidth, fullHeight);
-        home = Qt.rect(homeWin.x + r0.x / sc, homeWin.y + r0.y / sc, r0.z / sc, r0.w / sc);
+        home = Qt.rect(homeWin.x + rHome.x / sc, homeWin.y + rHome.y / sc, rHome.z / sc, rHome.w / sc);
         full = Qt.rect(r2.x / sc, r2.y / sc, r2.z / sc, r2.w / sc);
         return true;
     }
@@ -418,9 +445,13 @@ Item {
 
     Timer {
         id: holding
-        interval: 250
+        interval: root.cut ? 800 : 250
         onTriggered: {
-            if (root.busy && root.shown && root.held)
+            if (!(root.busy && root.shown && root.held))
+                return;
+            if (root.cut) // there is no picture of all of it yet
+                root.close();
+            else
                 root.go();
         }
     }
@@ -490,7 +521,8 @@ Item {
     }
 
     function reveal() {
-        if (busy && shown && !big && fromFull && !isFull && !run.running && lift === 0) {
+        // A cut one is still where it was lifted to, over the page beside it: not yet.
+        if (busy && shown && !big && !cut && fromFull && !isFull && !run.running && lift === 0) {
             log("reveal");
             rise.start();
         }
@@ -711,7 +743,7 @@ Item {
                 sourceRect: root.homeWin
             }
             RectangularShadow {
-                anchors.fill: vid
+                anchors.fill: part
                 visible: root.shown && root.t > 0 && root.dark < 1
                 radius: vid.radius
                 blur: 60
@@ -719,16 +751,29 @@ Item {
                 color: "black"
                 opacity: 0.6 * Math.min(1, 6 * root.t) * (1 - root.dark)
             }
-            Pick {
-                id: vid
+            Item {
+                id: part // of the video that is to be seen: all of it, but for one that is cut at home
+                readonly property vector4d off: root.missing.times(root.cut ? 1 - root.t : 0)
+                readonly property rect all: Qt.rect(root.home.x + (root.full.x - root.home.x) * root.t,
+                    root.home.y + (root.full.y - root.home.y) * root.t,
+                    root.home.width + (root.full.width - root.home.width) * root.t,
+                    root.home.height + (root.full.height - root.home.height) * root.t)
+                x: all.x + all.width * off.x
+                y: all.y + all.height * off.y
+                width: all.width * (1 - off.x - off.z)
+                height: all.height * (1 - off.y - off.w)
+                clip: root.cut && root.t < 1
                 visible: root.shown || root.warm
-                still: root.over
-                radius: root.fromFull ? root.radius * (1 - root.t)
-                    : root.radius * root.corners * width / Math.max(1, root.home.width)
-                x: root.home.x + (root.full.x - root.home.x) * root.t
-                y: root.home.y + (root.full.y - root.home.y) * root.t
-                width: root.home.width + (root.full.width - root.home.width) * root.t
-                height: root.home.height + (root.full.height - root.home.height) * root.t
+                Pick {
+                    id: vid
+                    still: root.over
+                    radius: root.fromFull ? root.radius * (1 - root.t)
+                        : root.radius * root.corners * width / Math.max(1, root.home.width)
+                    x: part.all.x - part.x
+                    y: part.all.y - part.y
+                    width: part.all.width
+                    height: part.all.height
+                }
             }
         }
     }
@@ -795,6 +840,8 @@ Item {
         property vector4d r0: root.r0
         property vector4d r1: root.r1
         property vector4d r2: root.r2
+        property vector4d rHome: root.rHome
+        property vector4d rSeen: root.rSeen
         vertexShader: Qt.resolvedUrl("pick.vert.qsb")
         fragmentShader: Qt.resolvedUrl("pick.frag.qsb")
     }

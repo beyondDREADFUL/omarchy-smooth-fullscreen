@@ -19,7 +19,7 @@ layout(std140, binding = 0) uniform buf {
     float fallback; // place to use without a marker: 0, 1, 2; -1: none
     vec2 sizeA; vec2 sizeB; vec2 sizeC; // of the films
     vec2 homeSize; vec2 fullSize; // of the window, in the film's pixels
-    vec4 r0; vec4 r1; vec4 r2;
+    vec4 r0; vec4 r1; vec4 r2; vec4 rHome; vec4 rSeen;
     float turn;     // which film to show: 0, 1, 2
     vec2 size; float radius; // of what is drawn
 };
@@ -30,14 +30,15 @@ bool is(sampler2D film, vec2 size, vec2 p, vec3 c) { if (p.x > size.x || p.y > s
 bool at(sampler2D film, vec2 size, vec4 r, vec2 k) { vec2 o = r.xy + cell * .5 * k; float c = cell * k.x; return is(film, size, o, vec3(0,1,0)) && is(film, size, o + vec2(c, 0), vec3(0,0,1)) && is(film, size, o + vec2(c * 2., 0), vec3(1,0,0)); }
 // Where the video is in this film; nowhere if it does not show it.
 void find(sampler2D film, vec2 size, out vec4 r, out vec2 k) {
-    r = vec4(0); k = vec2(1);
+    r = vec4(0); k = vec2(1); vec4 there = vec4(0); // of one that is cut, what is seen
     if (size.x < 2.) return;
     // Hyprland stretches the old picture over a window that is already larger (or smaller).
     vec2 grown = fullSize / homeSize; vec4 g0 = r0 * grown.xyxy, g1 = r1 / grown.xyxy, g2 = r2 / grown.xyxy;
     if (at(film, size, r2, k)) r = r2; else if (at(film, size, r1, k)) r = r1; else if (at(film, size, r0, k)) r = r0;
     else if (at(film, size, g0, grown)) { r = g0; k = grown; } else if (at(film, size, g1, 1. / grown)) { r = g1; k = 1. / grown; } else if (at(film, size, g2, 1. / grown)) { r = g2; k = 1. / grown; }
-    else if (fallback > 1.5) r = r2; else if (fallback > .5) r = r1; else if (fallback > -.5) r = r0;
-    if (any(greaterThan(r.xy + r.zw, size + 2.)) || textureLod(film, (r.xy + r.zw * .5) / fullSize, 0.).a < .9) r = vec4(0); // not all of it is there
+    else if (fallback > 1.5) r = r2; else if (fallback > .5) r = r1; else if (fallback > -.5) { r = rHome; there = rSeen; }
+    if (there.z < 1.) there = r;
+    if (any(greaterThan(there.xy + there.zw, size + 2.)) || textureLod(film, (there.xy + there.zw * .5) / fullSize, 0.).a < .9) r = vec4(0); // not all of it is there
 }
 void main() {
     gl_Position = qt_Matrix * qt_Vertex; at_ = qt_MultiTexCoord0;

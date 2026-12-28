@@ -237,8 +237,9 @@
   const fills = () =>
     allOfScreen() && innerHeight >= home.least && Math.abs(innerWidth / innerHeight / shapeOfScreen() - 1) < 0.01;
   function lift(video, to, marked) {
-    const r = home.rect;
-    const b = home.box;
+    const { x: dx, y: dy } = home.cut?.by ?? { x: 0, y: 0 };
+    const r = new DOMRect(home.rect.x + dx, home.rect.y + dy, home.rect.width, home.rect.height);
+    const b = new DOMRect(home.box.x + dx, home.box.y + dy, home.box.width, home.box.height);
     // Fullscreen, as large as fits.
     const w = `min(100vw, 100vh * ${b.width / b.height})`;
     const h = `min(100vh, 100vw * ${b.height / b.width})`;
@@ -276,16 +277,22 @@
           note("raise " + error.message);
         }
   }
+  // YouTube moves its player to another part of the page and back: the video is lowered by that.
+  function keepUp() {
+    if (lifted?.isConnected && !lifted.matches(":popover-open")) raise();
+  }
   function drop() {
     if (!lifted) return;
     const video = lifted;
     lifted = null;
     // The marker stays until the cover goes: by it the desktop knows which picture is next.
+    // Not where the video goes back to another place than it was lifted to: see `cutOf`.
     try {
       video.hidePopover();
     } catch {}
     video.removeAttribute("popover");
     video.removeAttribute("data-sf-up");
+    if (home?.cut && !full()) mark.remove();
     note("dropped");
   }
   function wipe() {
@@ -305,10 +312,17 @@
     const r = rectOf(box);
     const z = getComputedStyle(box).zIndex;
     pinSheet.replaceSync(
-      `.persistent-player { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important; max-height: none !important; z-index: ${z} !important; transform: none !important; transition: none !important }`,
+      `.persistent-player { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important; max-height: none !important; z-index: ${z} !important; ${clipOf(r)} transform: none !important; transition: none !important }`,
     );
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, pinSheet];
   }
+  // It hangs in no scrolled part of the page any more, which would hide what is outside.
+  const clipOf = (r) => {
+    if (!home.cut) return "";
+    const s = home.cut.seen;
+    const sides = [s.y - r.y, r.right - s.x - s.width, r.bottom - s.y - s.height, s.x - r.x];
+    return `clip-path: inset(${sides.map((n) => `${Math.max(0, n)}px`).join(" ")}) !important;`;
+  };
   const unpinTwitch = () => {
     if (document.adoptedStyleSheets.includes(pinSheet))
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== pinSheet);
@@ -358,9 +372,39 @@
   const shape = (video) => video.videoWidth / video.videoHeight || 0; // 0: not known yet
   const siteOf = (video) => video.closest(".html5-video-player") || video.parentElement;
   const boxOf = (video) => (shape(video) ? picture(video) : rectOf(siteOf(video))); // not loaded yet: YouTube keeps it outside the player
-  // The desktop films the window: it can't show what is scrolled out of it.
-  const inSight = (r) =>
-    r.x > -2 && r.y > -2 && r.x + r.width < innerWidth + 2 && r.y + r.height < innerHeight + 2;
+  // A video that is partly scrolled away, or under the bar at the top of the page. The desktop films the
+  // window, and can't show what is not in it: so under the cover the video is lifted to where there is
+  // room for all of it. `seen` is the part that is to be seen at home, `by` how far it is moved.
+  // null: all of it is there; false: too little of it is, or the window is too small for it.
+  function cutOf(video, part) {
+    const b = boxOf(video);
+    const wide = document.documentElement.clientWidth;
+    const x0 = Math.max(b.x, 0);
+    const x1 = Math.min(b.x + b.width, wide);
+    let y0 = Math.max(b.y, 0);
+    let y1 = Math.min(b.y + b.height, innerHeight);
+    const free = (y) =>
+      [0.1, 0.5, 0.9].some((x) => {
+        const top = document.elementFromPoint(x0 + (x1 - x0) * x, y);
+        return top && (part.contains(top) || top.contains(video));
+      });
+    const least = Math.min(80, b.height / 2);
+    while (y1 - y0 > least && !free(y0 + 0.5)) y0++;
+    while (y1 - y0 > least && !free(y1 - 0.5)) y1--;
+    if (x0 - b.x < 2 && b.x + b.width - x1 < 2 && y0 - b.y < 2 && b.y + b.height - y1 < 2) return null;
+    if (x1 - x0 <= least || y1 - y0 <= least || b.width > wide || b.height > innerHeight) return false;
+    // By whole pixels of the screen, or it would be drawn a little softer.
+    const whole = (n) => Math.round(n * devicePixelRatio) / devicePixelRatio;
+    // Away from the edges, where a browser may round the page's corners: the marker would lose its own.
+    const to = (at, size, room) => {
+      const edge = Math.min(16, (room - size) / 2);
+      return whole(Math.min(Math.max(at, edge), room - size - edge) - at);
+    };
+    // Sideways only if it must: most are as wide as the page.
+    const by = { x: b.x < 0 || b.x + b.width > wide ? to(b.x, b.width, wide) : 0, y: to(b.y, b.height, innerHeight) };
+    if (b.x + by.x < 12 && b.y + by.y < 12) return false;
+    return { seen: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, by };
+  }
   // Can it be lifted? Not one that is a popover already, nor inside a web component, where the stylesheet does not reach.
   // And on Twitch not while the channel is off: a banner is shown over an empty video.
   const fits = (player, video) =>
@@ -435,6 +479,12 @@
     if (!astray) await frames(2);
     note("arrived");
   }
+  // YouTube scrolls to the top for fullscreen, and stays there.
+  function scrollBack() {
+    const [left, top] = home.scroll;
+    if (Math.abs(scrollX - left) > 1 || Math.abs(scrollY - top) > 1)
+      scrollTo({ left, top, behavior: "instant" });
+  }
   // The website is done when its own place for the video is where it was at home, or fills the
   // screen, and stays there. Some end up elsewhere: then when nothing has changed for a while.
   async function settled(video, inside) {
@@ -444,6 +494,7 @@
     let same = 0;
     while (performance.now() < stop && want === inside && !astray) {
       await frame();
+      keepUp();
       atOnce();
       const r = rectOf(home.site);
       const s = video.style;
@@ -451,6 +502,7 @@
       same = now === last ? same + 1 : 0;
       last = now;
       if (!!full() !== inside) continue;
+      if (!inside) scrollBack();
       const there = inside
         ? r.width > innerWidth - 3 || r.height > innerHeight - 3
         : near(r.x, home.at.x) &&
@@ -562,7 +614,9 @@
       dpr: devicePixelRatio,
       shape: shape(video),
       chain: new Set(),
+      scroll: [scrollX, scrollY],
     };
+    home.cut = cutOf(video, home.part);
     for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement)
       home.chain.add(at);
   }
@@ -572,7 +626,7 @@
     (home.shape && shape(video) && Math.abs(shape(video) / home.shape - 1) > 0.01);
   function canMove(player, video) {
     if (lessMotion()) return false;
-    if (want) return fits(player, video) && inSight(boxOf(video));
+    if (want) return fits(player, video) && cutOf(video, partOf(player, video)) !== false;
     return video?.isConnected && !changed(video);
   }
 
@@ -593,9 +647,11 @@
     rest = REST.normal;
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
     // The desktop covers the page at once, and holds the movement until this is drawn.
-    const liftFirst = !!(want && (video.closest(".persistent-player") || hidden(video)));
+    const cut = want && home.cut;
+    const liftFirst = !!(want && !cut && (video.closest(".persistent-player") || hidden(video)));
     const covered = answer("covered", 1500);
-    say({ box: home.box, radius: corner(video), hold: liftFirst });
+    const at = cut && { seen: cut.seen, lift: { x: home.box.x + cut.by.x, y: home.box.y + cut.by.y } };
+    say({ box: home.box, radius: corner(video), hold: liftFirst || !!cut, ...at });
     veil(video);
     if (want) pinTwitch(video);
     let drawn = null;
@@ -612,6 +668,13 @@
     }
     let refused = null;
     try {
+      if (cut) {
+        // The movement waits until all of it is in the desktop's film. Not before the cover is there: it would be seen.
+        lift(video, "home", true);
+        unpinTwitch();
+        await shown();
+        if (desktop) tell({ op: "move" });
+      }
       await drawn;
       if (want !== first) say({ turn: true });
       turnable = true;
@@ -676,6 +739,7 @@
       if (!!full() !== want) continue;
       const to = want;
       await letGo();
+      keepUp();
       unaware = false;
       await settled(video, to);
       if (want === to) return refused;

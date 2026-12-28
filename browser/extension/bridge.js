@@ -22,6 +22,9 @@
     return port;
   }
   const number = (value) => typeof value === "number" && Math.abs(value) < 1e5; // nor NaN
+  // Just these of what the page has given, if all of them are numbers.
+  const numbers = (from, names) =>
+    names.every((name) => number(from?.[name])) && Object.fromEntries(names.map((name) => [name, from[name]]));
   // Where the page begins in the window: Zen has its tabs beside it. Only Firefox and its kin tell;
   // without it the desktop takes the page to be in the middle, at the bottom.
   const place = () => {
@@ -40,11 +43,15 @@
     const message = { op: from.op };
     if (from.op !== "enter" && from.op !== "leave") return message;
     if (from.turn) return { ...message, turn: true };
-    const { x, y, width, height } = from.box ?? {};
-    if (![x, y, width, height].every(number)) return null;
+    const box = numbers(from.box, ["x", "y", "width", "height"]);
+    if (!box) return null;
+    // Of one that is partly scrolled away: what is seen of it, and where it is lifted to.
+    const seen = numbers(from.seen, ["x", "y", "width", "height"]);
+    const lift = numbers(from.lift, ["x", "y"]);
     return {
       ...message,
-      box: { x, y, width, height },
+      box,
+      ...(seen && lift ? { seen, lift } : {}),
       radius: number(from.radius) ? from.radius : 0,
       ...(from.hold === true ? { hold: true } : {}),
       inner: [innerWidth, innerHeight],

@@ -10,7 +10,7 @@ layout(std140, binding = 0) uniform buf {
     float cell; float fallback;
     vec2 sizeA; vec2 sizeB; vec2 sizeC;
     vec2 homeSize; vec2 fullSize;
-    vec4 r0; vec4 r1; vec4 r2;
+    vec4 r0; vec4 r1; vec4 r2; vec4 rHome; vec4 rSeen;
     float turn;
     vec2 size; float radius;
 };
