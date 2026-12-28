@@ -30,7 +30,13 @@ void main() {
     }
     if (radius > 0.) {
         vec2 q = abs(at_ - .5) * size - size * .5 + radius;
-        c *= clamp(.5 + radius - length(max(q, 0.)) - min(max(q.x, q.y), 0.), 0., 1.);
+        float in_ = clamp(.5 + radius - length(max(q, 0.)) - min(max(q.x, q.y), 0.), 0., 1.);
+        // Landed, the page is seen outside the round corner, and its marker with it: the page's colour from just above it instead.
+        vec2 m = at_ * place.zw;
+        if (fallback < -1.5 && m.x < (cell * 3. + 1.5) * grown.x && m.y < (cell + 1.5) * grown.y) {
+            vec2 p = vec2(m.x + place.x, max(place.y - 2. * grown.y, 0.)) / fullSize;
+            c = mix(vec4(film < .5 ? texture(filmA, p).rgb : film < 1.5 ? texture(filmB, p).rgb : texture(filmC, p).rgb, 1), c, in_);
+        } else c *= in_;
     }
     fragColor = c * qt_Opacity;
 }
