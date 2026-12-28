@@ -7,6 +7,8 @@
 // that one is always there.
 // The answer is the same for the whole picture, so it is looked for here, at the four corners,
 // and not for every pixel.
+// The driver compiles this anew for each movement: a second loop, or one of varying length, makes
+// every start 60 to 130 ms later.
 layout(location = 0) in vec4 qt_Vertex;
 layout(location = 1) in vec2 qt_MultiTexCoord0;
 layout(location = 0) out vec2 at_;
@@ -42,15 +44,11 @@ void find(sampler2D film, vec2 size, out vec4 r, out vec2 k) {
 }
 void main() {
     gl_Position = qt_Matrix * qt_Vertex; at_ = qt_MultiTexCoord0;
-    int one = int(turn + .5); film = -1.; place = vec4(0); grown = vec2(1);
-    if (fallback < -1.5) { // landed: only the one whose turn it is counts
-        vec4 r; vec2 k; if (one == 0) find(filmA, sizeA, r, k); else if (one == 1) find(filmB, sizeB, r, k); else find(filmC, sizeC, r, k);
-        if (r.z >= 1.) { place = r; grown = k; film = float(one); } else film = -2.;
-        return;
-    }
+    int one = int(turn + .5); bool landed = fallback < -1.5; film = landed ? -2. : -1.; place = vec4(0); grown = vec2(1);
     for (int n = 0; n < 3; n++) { // not to be seen in it: then the one after, or before
         int i = (one + n) % 3; vec4 r; vec2 k;
         if (i == 0) find(filmA, sizeA, r, k); else if (i == 1) find(filmB, sizeB, r, k); else find(filmC, sizeC, r, k);
         if (r.z >= 1.) { place = r; grown = k; film = float(i); break; }
+        if (landed) break; // only the one whose turn it is counts
     }
 }
