@@ -814,6 +814,7 @@
           if (desktop) say({ turn: true });
           break;
         }
+        hush(); // one from before a turn has the wrong size
         await arrived(to);
         listen(video);
       }

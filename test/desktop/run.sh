@@ -8,13 +8,14 @@
 #   MASKED=1   Firefox and Zen: the browser hides the size of the screen from websites
 #   ZOOM=1.25   Chromium: the page zoomed in            STEPS=1   a clip that shows how far behind the picture runs
 #   SPEED=calm   or fast: the setting
+#   REAL=1   YouTube's own video, if it sends one
 #   STILL=1   a clip that stands still: shows a change of colour or sharpness
 #   SCROLL=200   the page scrolled, the video partly out of sight; -500: the video so far down
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, ss, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,16p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,17p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Everything that is run or trusted is made anew in WORK, which only this user can enter. OUT gets the films and logs, and nothing is ever run from it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/smooth-fullscreen-work.XXXXXXXX")
