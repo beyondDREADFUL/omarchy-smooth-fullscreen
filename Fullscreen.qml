@@ -24,6 +24,44 @@ Item {
         }
     }
 
+    // How fast it moves: "speed" on the plugin's own line in shell.json, or
+    //   omarchy-shell smooth-fullscreen speed calm
+    property var shell: null
+    property var manifest: null
+    readonly property string plugin: manifest?.id ?? "io.github.beyonddreadful.smooth-fullscreen"
+    property var settings: ({})
+    readonly property var speeds: ["calm", "normal", "fast"]
+    readonly property string speed: speeds.includes(settings.speed) ? settings.speed : "normal"
+
+    FileView {
+        id: config
+        path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.read()
+    }
+    onPluginChanged: read()
+    function read() {
+        try {
+            const mine = JSON.parse(config.text()).plugins.find(one => one?.id === plugin);
+            settings = mine ?? {};
+        } catch (e) {} // half written: it comes again
+    }
+
+    IpcHandler {
+        target: "smooth-fullscreen"
+        function speed(how: string): string {
+            if (!root.speeds.includes(how))
+                return "It is " + root.speed + ". It can be " + root.speeds.join(", ") + ".";
+            const next = Object.assign({}, root.settings, { speed: how });
+            delete next.id;
+            root.shell?.updateEntryInline(root.plugin, next);
+            root.settings = next;
+            return "Speed: " + how;
+        }
+    }
+
     // One connection for each browser: see host.py.
     property var browsers: []
 
@@ -97,6 +135,7 @@ Item {
         id: movement
         active: false
         source: "Movement.qml"
+        onLoaded: item.speed = Qt.binding(() => root.speed)
     }
     Connections {
         target: movement.item

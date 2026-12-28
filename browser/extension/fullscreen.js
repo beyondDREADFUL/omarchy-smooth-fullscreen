@@ -14,7 +14,8 @@
   const FADE = 50; // ms in which the player's buttons go
   const BACK = 140; // and come back
   const LAG = 45; // ms the desktop's film is behind
-  const REST = 300; // ms from the start in which the website is left alone, so that it does its work under a video that has nearly landed
+  // ms from the start in which the website is left alone, so that it does its work under a video that has nearly landed
+  const REST = { calm: 380, normal: 300, fast: 240 };
   const ASK = "smooth-fullscreen-page";
   const TOLD = "smooth-fullscreen-desk";
   const request = Element.prototype.requestFullscreen;
@@ -38,6 +39,7 @@
 
   const waits = new Map(); // what the desktop is to say next
   let desktop = false; // the desktop is with us
+  let rest = REST.normal; // the desktop says how fast it moves
   let astray = false; // the window came back in another place: no use in waiting
   // Ask for the answer before the question: a "no" may come at once.
   // Only time in which the page is awake counts: a busy one hears late what was said in time.
@@ -61,6 +63,7 @@
       desktop = false;
       for (const done of waits.values()) done(false);
     } else if (op === "moved") astray = true;
+    else if (Object.hasOwn(REST, op)) rest = REST[op];
     else waits.get(op)?.(true);
   });
 
@@ -227,6 +230,12 @@
   const mark = document.createElement("div");
   mark.setAttribute("popover", "manual");
   let lifted = null; // the video, while it is lifted
+  // The page fills the screen: by its shape, as a zoomed page is smaller in its own pixels than the screen is.
+  const shapeOfScreen = () => screen.width / screen.height;
+  const wide = (much) => (shapeOfScreen() * much).toFixed(4);
+  const allOfScreen = () => outerHeight >= screen.height - 2;
+  const fills = () =>
+    allOfScreen() && innerHeight >= home.least && Math.abs(innerWidth / innerHeight / shapeOfScreen() - 1) < 0.01;
   function lift(video, to, marked) {
     const r = home.rect;
     const b = home.box;
@@ -240,7 +249,7 @@
         background: #000 !important; overflow: clip !important; transition: none !important; border-radius: 0 !important; pointer-events: none !important }
       [data-sf-mark] { position: fixed !important; inset: auto !important; margin: 0 !important; border: 0 !important; padding: 0 !important; width: 12px !important; height: 4px !important;
         left: ${b.x}px !important; top: ${b.y}px !important; overflow: clip; display: block; background: linear-gradient(90deg, #0f0 4px, #00f 4px, #00f 8px, #f00 8px) !important; pointer-events: none !important }
-      @media (min-width: ${screen.width - 2}px) and (min-height: ${screen.height - 2}px) {
+      @media (min-aspect-ratio: ${wide(0.99)}) and (max-aspect-ratio: ${wide(1.01)}) and (min-height: ${home.least}px) {
         :root, body { scrollbar-width: none !important }
         [data-sf-up=full] { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important }
         [data-sf-mark=full] { left: calc((100vw - ${w}) / 2) !important; top: calc((100vh - ${h}) / 2) !important } }`);
@@ -419,7 +428,7 @@
       await frame();
       if (
         !!full() === inside &&
-        (inside ? innerHeight >= screen.height - 2 : innerWidth === home.inner[0] && innerHeight === home.inner[1])
+        (inside ? fills() : innerWidth === home.inner[0] && innerHeight === home.inner[1])
       )
         break;
     }
@@ -549,6 +558,7 @@
       rect: rectOf(shape(video) ? video : site),
       box: boxOf(video),
       inner: [innerWidth, innerHeight],
+      least: innerHeight + (allOfScreen() ? 0 : 1), // what it is higher than in fullscreen
       dpr: devicePixelRatio,
       shape: shape(video),
       chain: new Set(),
@@ -580,6 +590,7 @@
     note("ask");
     desktop = unaware = true;
     astray = false;
+    rest = REST.normal;
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
     // The desktop covers the page at once, and holds the movement until this is drawn.
     const liftFirst = !!(want && (video.closest(".persistent-player") || hidden(video)));
@@ -661,7 +672,7 @@
         }
         await arrived(to);
       }
-      if (!astray) await sleep(Math.max(0, REST - (performance.now() - began)));
+      if (!astray) await sleep(Math.max(0, rest - (performance.now() - began)));
       if (!!full() !== want) continue;
       const to = want;
       await letGo();

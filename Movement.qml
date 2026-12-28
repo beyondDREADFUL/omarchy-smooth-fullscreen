@@ -14,7 +14,11 @@ import Quickshell.Hyprland
 // switch. Then the cover goes.
 Item {
     id: root
-    readonly property int time: 300
+    // How fast it moves: 1 is normal.
+    readonly property var speeds: ({ calm: 1.6, normal: 1, fast: 0.7 })
+    property string speed: "normal"
+    readonly property real pace: speeds[speed] ?? 1
+    readonly property int time: 300 * pace
     readonly property real depth: 0.035
     property var client: null
     readonly property var browsers: /^(helium|chrom|google-chrome|brave|microsoft-edge|vivaldi|firefox|zen(-|$))/i
@@ -405,6 +409,8 @@ Item {
         onTriggered: {
             if (++n >= 2) {
                 running = false;
+                if (root.speed !== "normal")
+                    root.say(root.speed);
                 root.say("covered");
             }
         }
@@ -448,7 +454,7 @@ Item {
         target: root
         property: "dark"
         to: root.big ? 1 : 0
-        duration: root.big ? 165 : 230
+        duration: (root.big ? 165 : 230) * root.pace
         easing.type: Easing.InOutQuad
         onFinished: {
             root.settle();
