@@ -31,6 +31,16 @@
               "strict_min_version": "140.0"
             }
           }
+        },
+        {
+          "version": "1.4.1",
+          "update_link": "https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen/releases/download/v1.4.1/smooth-fullscreen-firefox.xpi",
+          "update_hash": "sha256:2e5b8fe5e47ada852c377bafe4fe04ba067516fa7f270af325c987c4bf58294a",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
         }
       ]
     }
