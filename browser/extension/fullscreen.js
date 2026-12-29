@@ -252,6 +252,7 @@
         background: #000 !important; overflow: clip !important; transition: none !important; border-radius: 0 !important; pointer-events: none !important }
       [data-sf-mark] { position: fixed !important; inset: auto !important; margin: 0 !important; border: 0 !important; padding: 0 !important; width: 12px !important; height: 4px !important;
         left: ${b.x}px !important; top: ${b.y}px !important; overflow: clip; display: block; background: linear-gradient(90deg, #0f0 4px, #00f 4px, #00f 8px, #f00 8px) !important; pointer-events: none !important }
+      .persistent-player iframe, .html5-video-player iframe { pointer-events: none !important } /* or the page would not hear the wheel */
       @media (min-aspect-ratio: ${wide(0.99)}) and (max-aspect-ratio: ${wide(1.01)}) and (min-height: ${home.least}px) {
         :root, body { scrollbar-width: none !important }
         [data-sf-up=full] { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important }
@@ -567,12 +568,14 @@
   }
   // Who scrolls before the video has landed would move the page away behind it, and it would jump
   // after it. So the page waits, and then goes as far as was asked for, in one glide.
+  // On the way in it stays where it is: the desktop has been told where the video is.
   const GLIDE = 60; // ms: after each of these about a third of the way is left
   let wheeled = null; // how far to go, and the last place of the pointer in the window
   function keepWheel(event) {
-    if (!event.isTrusted || event.ctrlKey || (want && !wheeled?.going)) return;
+    if (!event.isTrusted || event.ctrlKey) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (want) return;
     // Firefox gives pixels to who asks for these before the mode.
     const { deltaX, deltaY } = event;
     const unit = [1, 16, innerHeight][event.deltaMode] ?? 1;
@@ -581,15 +584,28 @@
     wheeled.y += deltaY * unit;
     if (!full()) wheeled.at = [event.clientX, event.clientY];
   }
+  function keepPage(event) {
+    const way = { PageDown: 1, PageUp: -1 }[event.key];
+    const { target } = event;
+    if (!way || !event.isTrusted || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (want) return;
+    wheeled ??= { x: 0, y: 0 };
+    wheeled.y += way * home?.inner[1] * 0.875 || 0; // as far as browsers go
+  }
   let round = 0;
   const catchWheel = () => {
     round++;
     wheeled = null;
     addEventListener("wheel", keepWheel, { capture: true, passive: false });
+    addEventListener("keydown", keepPage, true);
   };
   const freeWheel = () => {
     wheeled = null;
     removeEventListener("wheel", keepWheel, true);
+    removeEventListener("keydown", keepPage, true);
   };
   // The part of the page that would have scrolled: on Twitch it is not the page itself.
   function scrollerOf(node, { x, y }) {
@@ -759,6 +775,16 @@
     for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement)
       home.chain.add(at);
   }
+  // YouTube sometimes puts another <video> in its player meanwhile: that one goes back to the same place.
+  function replaced() {
+    if (!home || home.video?.isConnected) return;
+    const video = home.player.isConnected && videoIn(home.player);
+    if (!video || !fits(home.player, video)) return;
+    home.video = video;
+    home.site = siteOf(video);
+    home.part = partOf(home.player, video);
+    for (let at = video.parentElement; at && home.part.contains(at); at = at.parentElement) home.chain.add(at);
+  }
   // It is on another screen since, or it is another video of another shape.
   const changed = (video) =>
     home.dpr !== devicePixelRatio ||
@@ -772,6 +798,7 @@
   // Everything up to the first `await` happens in the press itself: the browser gives fullscreen
   // only to that, and Twitch changes its page right after.
   async function work(player, how) {
+    if (!want) replaced();
     const video = want ? videoIn(player) : home?.video;
     if (!canMove(player, video)) {
       home = null;
