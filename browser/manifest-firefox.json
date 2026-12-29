@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Smooth fullscreen",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Videos on YouTube and Twitch grow to fullscreen and back in one movement, drawn by the desktop.",
   "browser_specific_settings": {
     "gecko": {

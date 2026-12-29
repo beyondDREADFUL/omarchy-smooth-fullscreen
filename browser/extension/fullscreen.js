@@ -565,6 +565,65 @@
     if (Math.abs(scrollX - left) > 1 || Math.abs(scrollY - top) > 1)
       scrollTo({ left, top, behavior: "instant" });
   }
+  // Who scrolls before the video has landed would move the page away behind it, and it would jump
+  // after it. So the page waits, and then goes as far as was asked for, in one glide.
+  const GLIDE = 60; // ms: after each of these about a third of the way is left
+  let wheeled = null; // how far to go, and the last place of the pointer in the window
+  function keepWheel(event) {
+    if (!event.isTrusted || event.ctrlKey || (want && !wheeled?.going)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    // Firefox gives pixels to who asks for these before the mode.
+    const { deltaX, deltaY } = event;
+    const unit = [1, 16, innerHeight][event.deltaMode] ?? 1;
+    wheeled ??= { x: 0, y: 0 };
+    wheeled.x += deltaX * unit;
+    wheeled.y += deltaY * unit;
+    if (!full()) wheeled.at = [event.clientX, event.clientY];
+  }
+  let round = 0;
+  const catchWheel = () => {
+    round++;
+    wheeled = null;
+    addEventListener("wheel", keepWheel, { capture: true, passive: false });
+  };
+  const freeWheel = () => {
+    wheeled = null;
+    removeEventListener("wheel", keepWheel, true);
+  };
+  // The part of the page that would have scrolled: on Twitch it is not the page itself.
+  function scrollerOf(node, { x, y }) {
+    const page = document.scrollingElement;
+    const can = (at, now, most) => (at < 0 ? now > 0 : at > 0 && now < most - 1);
+    for (let at = node; at && at !== page && at !== document.body; at = at.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(at);
+      if (/auto|scroll/.test(overflowY) && can(y, at.scrollTop, at.scrollHeight - at.clientHeight)) return at;
+      if (/auto|scroll/.test(overflowX) && can(x, at.scrollLeft, at.scrollWidth - at.clientWidth)) return at;
+    }
+    return page;
+  }
+  function glide(video) {
+    const mine = wheeled;
+    if (!mine || full()) return freeWheel();
+    mine.going = true;
+    const what = scrollerOf((mine.at && document.elementFromPoint(...mine.at)) || video, mine);
+    const start = performance.now();
+    let last = start;
+    const step = () => {
+      if (wheeled !== mine) return;
+      const now = performance.now();
+      const part = 1 - Math.exp(((last - now) / GLIDE) * Math.min(1, (now - start) / 120)); // it sets off gently
+      last = now;
+      const some = (n) => Math.sign(n) * Math.min(Math.abs(n), Math.max(1, Math.round(Math.abs(n) * part)));
+      const [left, top] = [some(mine.x), some(mine.y)];
+      mine.x -= left;
+      mine.y -= top;
+      what.scrollBy({ left, top, behavior: "instant" });
+      if (Math.abs(mine.x) < 1 && Math.abs(mine.y) < 1) return freeWheel();
+      nextFrame(step);
+    };
+    nextFrame(step);
+  }
   // The website is done when its own place for the video is where it was at home, or fills the
   // screen, and stays there. Some end up elsewhere: then when nothing has changed for a while.
   async function settled(video, inside) {
@@ -724,6 +783,7 @@
     note("ask");
     hush();
     desktop = unaware = true;
+    catchWheel();
     astray = false;
     rest = REST.normal;
     // Above all that before it moves, still in its place. On Twitch always: its page changes already at the press.
@@ -775,6 +835,7 @@
     await sleep(LAG);
   }
   function giveUp() {
+    freeWheel();
     drop();
     wipe();
     unveil();
@@ -857,6 +918,10 @@
     unveil();
     if (spoken) await sleep(STAY - 20);
     if (desktop) tell({ op: "clean" });
+    // Only when the desktop's last picture is gone: it would stand still above a page that moves.
+    const { video } = home;
+    const mine = round;
+    setTimeout(() => mine === round && glide(video), spoken ? 20 : STAY);
     if (!full()) home = null;
     note("end");
   }
