@@ -11,11 +11,12 @@
 #   REAL=1   YouTube's own video, if it sends one
 #   STILL=1   a clip that stands still: shows a change of colour or sharpness
 #   SCROLL=200   the page scrolled, the video partly out of sight; -500: the video so far down
+#   SCRIPT=tiled.mjs WIDE=1   instead of the cases: a window that stays in its tile (Omarchy's "Tiled full screen")
 #   GAPS=230,700+230   instead of the cases: f, then f again after so many ms, and again
 # Look at the .png of each case, not only at "ok". Leave the computer alone meanwhile: a busy one drops frames.
 # Needs Omarchy's Hyprland and quickshell, and node, python, ffmpeg, foot, grim, wtype, ss, cc and wayland-scanner.
 set -e
-[[ $# -ge 2 ]] || { sed -n '2,17p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,18p' "$0"; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Everything that is run or trusted is made anew in WORK, which only this user can enter. OUT gets the films and logs, and nothing is ever run from it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/smooth-fullscreen-work.XXXXXXXX")
@@ -71,4 +72,4 @@ hyprctl output create headless T1 >/dev/null; sleep .4
 hyprctl eval 'hl.monitor({ output = "WAYLAND-1", disabled = true })' >/dev/null; sleep .3
 quickshell -n -p "$here/shell" >"$OUT/shell.log" 2>&1 & sleep 1.5
 [[ -n $WIDE ]] || foot sh -c 'cat /etc/os-release; sleep 999' >/dev/null 2>&1 & sleep .5
-timeout -k 2 "${MAX:-150}" dbus-run-session node "$here/movement.mjs" 2> >(grep -vE "dbus-daemon|portal|LOG\\]|ERR\\]|bus|^$" >&2)
+timeout -k 2 "${MAX:-150}" dbus-run-session node "$here/${SCRIPT:-movement.mjs}" 2> >(grep -vE "dbus-daemon|portal|LOG\\]|ERR\\]|bus|^$" >&2)

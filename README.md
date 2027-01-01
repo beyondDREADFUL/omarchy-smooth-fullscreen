@@ -91,6 +91,7 @@ One screen capture in Quickshell delivers only every other frame, so three take 
 
 - It works on youtube.com and twitch.tv only, not on their players inside other websites.
 - In Zen and Firefox, `Escape` leaves fullscreen with the same animation. The extension asks for `keyboardLock: "browser"` (Gecko 151+) so the page receives the key and can animate it. Holding `Escape` for 1.5 seconds remains the browser's forced exit; on older versions `Escape` leaves directly. If you have turned on `privacy.resistFingerprinting`, videos go to fullscreen the plain way.
+- In "Tiled full screen" (Super+Ctrl+F) the window stays in its tile, so the video switches inside it at once, without the movement.
 - Some videos go to fullscreen the plain way: a Twitch channel that is offline, a video that is almost all scrolled out of the window or too large for it, or one that moved to another screen since it went in. So does everything if you have "reduce motion" on.
 - The picture runs about 0.07 seconds behind while it moves. In Chromium-based browsers it catches up little by little after landing. In Zen and Firefox, when a partly scrolled video goes back to its page, and on a computer that is too busy for that, the video skips that much once.
 - A video that is partly scrolled out of the window starts to move about 0.1 seconds later than others.

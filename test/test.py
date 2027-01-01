@@ -83,7 +83,8 @@ with zipfile.ZipFile(pack) as z:
     assert z.read("manifest.json") == read("manifest-firefox.json") and all(z.read(name) == read("extension/" + name) for name in scripts)
 ours, theirs = json.loads(read("extension/manifest.json")), json.loads(read("manifest-firefox.json"))
 for part in ("version", "name", "description", "permissions", "content_scripts"): assert ours[part] == theirs[part], part
-assert ours["version"] == json.load(open(UP + "/manifest.json"))["version"]
+number = lambda version: [int(n) for n in version.split(".")]
+assert number(ours["version"]) <= number(json.load(open(UP + "/manifest.json"))["version"]) # older if only the plugin has changed since
 print("ok    extension: the one for Firefox is the same but for its manifest")
 for addon in json.loads(read("updates-firefox.json"))["addons"].values():
     for update in addon["updates"]: # a fixed release and the hash of its file: Firefox refuses any other

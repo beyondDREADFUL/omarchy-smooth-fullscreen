@@ -168,6 +168,8 @@ Item {
             busy = true;
             guard.restart();
             soon.restart();
+            follows = false;
+            bound.put();
             where.put();
             return;
         }
@@ -206,6 +208,7 @@ Item {
         property string got
         property bool asking: false
         signal answer(var is)
+        signal failed() // closed without one
         function put() {
             if (!asking) {
                 asking = true;
@@ -224,7 +227,8 @@ Item {
                 } catch (e) {
                     return; // the rest is still to come
                 }
-                question.asking = question.connected = false;
+                question.asking = false;
+                question.connected = false;
                 question.answer(is);
             }
         }
@@ -232,8 +236,10 @@ Item {
             if (connected) {
                 write("j/" + what);
                 flush();
-            } else
+            } else if (asking) {
                 asking = false;
+                failed();
+            }
         }
     }
 
@@ -241,6 +247,28 @@ Item {
         id: where
         what: "activewindow"
         onAnswer: is => root.film(is)
+    }
+
+    // After "Tiled full screen" a window stays as large as it is, whatever its page asks for, and
+    // Hyprland says so here. There is no movement to draw then: fullscreen goes the plain way.
+    property bool follows: false // known to change its size with the page
+    Question {
+        id: bound
+        what: "getprop activewindow sync_fullscreen"
+        onAnswer: is => {
+            if (!root.busy || root.follows || root.shown || root.warm)
+                return;
+            if (is?.sync_fullscreen === false) {
+                root.log("stays in its place");
+                root.homeView = null; // the way back is a plain one too
+                root.close();
+                page.captureSource = null;
+                return;
+            }
+            root.follows = true;
+            root.begin();
+        }
+        onFailed: answer(null) // a Hyprland that does not know it
     }
 
     // The window in front must be that of the browser that asked: only then is anything filmed.
@@ -264,7 +292,7 @@ Item {
     }
 
     function begin() {
-        if (!busy || shown || warm || !ask || !win || !view.hasContent || (big && !page.hasContent))
+        if (!busy || shown || warm || !follows || !ask || !win || !view.hasContent || (big && !page.hasContent))
             return;
         const spot = win.monitor + " " + win.workspace?.id;
         if (!win.at || (!big && (owner !== win.address || spotIn !== spot)))
